@@ -151,3 +151,49 @@ def test_invented_path_is_found_by_name(srv, monkeypatch):
     monkeypatch.setattr(srv.os, "startfile", opened.append, raising=False)
     assert srv.open_file("C:\\Users\\Public\\Нет\\дз.txt").startswith("Открыл")
     assert opened == [str((desktop / "дз.txt").resolve())]
+
+
+def test_unsupported_formats_reply_immediately_without_model(srv, monkeypatch):
+    monkeypatch.setattr(srv, "call_ollama_chat", lambda *a, **k: pytest.fail("модель не нужна"))
+    for text, ext in (
+        ("создай презентацию про роботов", "pptx"),
+        ("создай pdf файл отчёт на рабочем столе", "pdf"),
+    ):
+        srv.process_chat_worker(text, False)
+        reply = srv.app_state["chat_log"][-1]["text"]
+        assert ext in reply.lower() and "не умею" in reply.lower()
+        assert "missing" not in reply.lower() and "кнопк" not in reply.lower()
+
+
+def test_file_kind_order_prefers_real_document_format():
+    assert parse_request("создай ворд файл с планом презентации")["file_type"] == "docx"
+    assert parse_request("создай pdf документ отчёт")["file_type"] == "pdf"
+
+
+def test_fake_ui_button_advice_stripped_only_for_files():
+    cleaned = drop_false_claims(
+        "Удалить файлы я не умею — это делается только через кнопку на странице в Windows.",
+        [],
+        "удали файл дз.docx на рабочем столе",
+    )
+    assert cleaned == "Удалить файлы я не умею."
+    assert "кнопк" not in cleaned.lower()
+
+    separate = drop_false_claims(
+        "Я не могу переименовывать файлы. Для этого есть кнопка на странице.",
+        [],
+        "переименуй файл дз.txt в отчёт.txt",
+    )
+    assert separate == "Я не могу переименовывать файлы."
+
+    only_fake = drop_false_claims(
+        "Это делается кнопкой на странице.",
+        [],
+        "удали файл дз.docx",
+    )
+    assert only_fake == "Я этого не умею — сделай это вручную на компьютере."
+
+    note_reply = "Удалить заметку я не умею — это делается кнопкой на странице."
+    assert drop_false_claims(note_reply, [], "удали заметку тест") == note_reply
+    proj_reply = "Удалить проект я не умею — это делается кнопкой на странице."
+    assert drop_false_claims(proj_reply, [], "удали проект робот") == proj_reply

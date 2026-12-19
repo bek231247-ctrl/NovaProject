@@ -401,7 +401,7 @@ def plain_formulas(text: str) -> str:
         part = re.sub(r"\\\((.+?)\\\)", lambda m: _plain_formula(m[1]), part)
         # «$5 и $10» это цены. Формула начинается с буквы или содержит команду
         parts[i] = re.sub(
-            r"\$(?=[^$\n]*\\|\s*[^\W\d])([^$\n]*[\\=^_][^$\n]*|\s*[^\W\d]\w{0,3}\s*)\$",
+            r"\$(?=[^$\n]*[\\=^_]|\s*[^\W\d])([^$\n]*[\\=^_][^$\n]*|\s*[^\W\d]\w{0,3}\s*)\$",
             lambda m: _plain_formula(m[1]), part,
         )
     return "".join(parts)

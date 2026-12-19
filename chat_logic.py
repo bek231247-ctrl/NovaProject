@@ -62,6 +62,37 @@ NOTHING_DONE = (
     "Если его нет, например для удаления заметок, проектов и файлов, скажи прямо, что этого не умеешь. "
     "Не говори, что сделал."
 )
+NEED_CALCULATE = (
+    "Ты не вызвал инструмент calculate. Не считай в уме: проверь формулу, приведи единицы к одинаковым "
+    "и вызови calculate сейчас, а затем ответь с точными числами из него."
+)
+_NON_CALC_TOPICS = re.compile(
+    r"проект|этап|инвентар|заметк|напомн|файл|папк|откр|запуст|сайт|интернет|новост|погод|курс\s|"
+    r"каспи|kaspi|купить|аналог|магазин|заряд\w*\s+батаре|статус\s+комп|состояни\w*\s+комп|озу|диск\s+c|"
+    r"stl\b|bambu|бамбу|chrome|хром|блокнот|созда[йть]|добав[ьит]|запиш|сохран|удал|переимен",
+    re.IGNORECASE,
+)
+_CALC_CUES = re.compile(
+    r"\b(?:посчита\w*|рассчита\w*|вычисл\w*|сколько|хватит\s+ли|выдержит\s+ли|поднимет\s+ли|потянет\s+ли|"
+    r"успеет\s+ли|поместит\w*\s+ли|резистор\w*|делител\w*|мощност\w*|сопротивлен\w*|момент\w*|шестерн\w*|"
+    r"передач\w*|шкив\w*|микрошаг\w*|шагов\s+на|винт\w*\s+трапец|аккумулятор\w*|ёмкост\w*|емкост\w*|"
+    r"параллельн\w*|последовательн\w*|заполнен\w*|плотност\w*|объ[её]м\w*|насос\w*|рычаг\w*|катушк\w*|"
+    r"об/мин|кг[·*]см|мА[·*]?ч|кОм|мА\b|Вт\b|Ом\b|тенге)\b",
+    re.IGNORECASE,
+)
+_ARITHMETIC_EXPR = re.compile(r"\d\s*[+\-*/×÷^]\s*\d")
+
+
+def needs_calculation(user_text: str) -> bool:
+    """Чистая расчётная задача, где нужен только калькулятор и не нужны другие инструменты."""
+    if not user_text or wants_action(user_text) or asks_for_part(user_text) or parse_request(user_text):
+        return False
+    if _NON_CALC_TOPICS.search(user_text):
+        return False
+    if _ARITHMETIC_EXPR.search(user_text):
+        return True
+    numbers = re.findall(r"\d+(?:[.,]\d+)?", user_text)
+    return len(numbers) >= 2 and bool(_CALC_CUES.search(user_text))
 
 
 _PART_WORDS = (
@@ -88,31 +119,55 @@ def model_failure(calls: List[Call]) -> str:
 
 def lost_result(reply: str, calls: List[Call]) -> str:
     """Строка калькулятора, если её итог в ответе искажён: посчитано 680, а написано 6800. Иначе пусто."""
-    lines = [r for name, _, r in calls if name == "calculate" and not r.startswith("Ошибка")]
-    if not lines:
-        return ""
-    line = lines[-1].splitlines()[-1]
-    values = []
-    for step in lines[-1].splitlines():
-        body, _, result = step.rpartition(" = ")
-        if re.search(r"[-+*/(]", body):  # «have = 3» это исходное число, а не результат
-            values.append(result)
-    if not values or values[-1] in ("да", "нет"):
+    calc_results = [r for name, _, r in calls if name == "calculate" and not r.startswith("Ошибка")]
+    if not calc_results:
         return ""
     text = re.sub(r"(?<=\d)[ \u00a0\u202f](?=\d{3}(?!\d))", "", reply).replace(",", ".")
     written = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", text)]
-    # 0.93 вместо 0.926 это округление, 30 вместо 0.0305 это граммы вместо килограммов
-    # Модель могла сравнить промежуточные числа и не назвать последнее, поэтому хватает любого шага
-    same = any(
-        abs(n - value * k) <= 0.04 * value * k
-        for value in (abs(float(v)) for v in values if v not in ("да", "нет"))
-        for n in written for k in (1, 1000, 0.001, 100, 60, 1 / 60, 1 / 24)
-    )
-    return "" if same else line
+    has_pct_or_cm = bool(re.search(r"%|процент|см\b", reply, re.IGNORECASE))
+    base_scales = (1, 1000, 0.001, 60, 1 / 60, 1 / 24)
+    ratio_re = re.compile(r"[A-Za-zА-Яа-яёЁ_]\w*\s*[-/]\s*(?:[A-Za-zА-Яа-яёЁ_]\w*|\d+(?:\.\d+)?)")
+
+    for calc_text in calc_results:
+        num_steps = []
+        for step in calc_text.splitlines():
+            body, _, result = step.rpartition(" = ")
+            if re.search(r"[-+*/(]", body) and result not in ("да", "нет"):  # «have = 3» это исходное число, а не результат
+                try:
+                    num_steps.append((step, body, abs(float(result))))
+                except ValueError:
+                    continue
+        if not num_steps:
+            continue
+        last_line, last_body, last_val = num_steps[-1]
+        allowed = [last_val]
+        # «m = 0.3*8 = 2.4; have = 1.8; m/have = 1.33»: модель могла назвать 2.4, не приводя отношение
+        expr = last_body.rpartition("=")[2].strip() if "=" in last_body else last_body.strip()
+        if len(num_steps) >= 2 and ratio_re.fullmatch(expr):
+            allowed.append(num_steps[-2][2])
+
+        same = False
+        for value in allowed:
+            scales = (*base_scales, 100) if 0 < value < 1 and has_pct_or_cm else base_scales
+            if any(
+                (n == 0 if value == 0 else abs(n - value * k) <= 0.04 * value * k)
+                for n in written
+                for k in scales
+            ):
+                same = True
+                break
+        if not same:
+            return last_line
+    return ""
 
 
 _CLAIM = re.compile(r"\b(?:сделал|записал|сохранил|добавил|создал|внёс|внес)\w{0,2}\b[^.!?\n]*(?:заметк|инвентар|проект|напоминан)", re.IGNORECASE)
 _CLAIM_FILE = re.compile(r"\b(?:сделал|записал|сохранил|добавил|создал|переименовал|удалил|перен[её]с|скопировал|открыл|запустил)а?\b", re.IGNORECASE)
+_UI_ENTITIES = re.compile(r"заметк|проект|напоминан|инвентар", re.IGNORECASE)
+_FAKE_UI_BTN = re.compile(
+    r"кнопк\w*[^.!?\n]*(?:страниц|сайт|интерфейс)|(?:на|через)\s+(?:страниц|сайт)[еу][^.!?\n]*кнопк",
+    re.IGNORECASE,
+)
 
 
 def drop_false_claims(reply: str, calls: List[Call], user_text: str = "") -> str:
@@ -122,9 +177,35 @@ def drop_false_claims(reply: str, calls: List[Call], user_text: str = "") -> str
     # Точка внутри имени файла (бак.txt) предложение не заканчивает
     parts = re.split(r"(?<=[.!?])(\s+)|(\n+)", reply)
     asked = wants_action(user_text)
+    strip_fake_btn = asked and not _UI_ENTITIES.search(user_text)
     false = lambda p: _CLAIM.search(p) or (asked and _CLAIM_FILE.search(p) and not re.search(r"\bне\b", p, re.IGNORECASE))
-    kept = "".join("" if p and false(p) else (p or "") for p in parts).strip()
-    return kept or ("Я этого не сделал: не нашёл у себя подходящего действия. Попробуй сказать иначе." if asked else reply)
+    dropped_btn = False
+    kept_parts = []
+    for p in parts:
+        if not p:
+            continue
+        if false(p):
+            continue
+        if strip_fake_btn:
+            m = _FAKE_UI_BTN.search(p)
+            if m:
+                dropped_btn = True
+                # Пробуем оставить отказ слева от «— это делается через кнопку на странице…»
+                before = p[: m.start()]
+                sep = list(re.finditer(r"\s*[—–:,]\s*", before))
+                left = before[: sep[-1].start()].rstrip() if sep else ""
+                if left and re.search(r"\bне\s+(?:уме|мог)", left, re.IGNORECASE):
+                    if not left.endswith((".", "!", "?")):
+                        left += "."
+                    kept_parts.append(left)
+                continue
+        kept_parts.append(p)
+    kept = "".join(kept_parts).strip()
+    if kept:
+        return kept
+    if dropped_btn:
+        return "Я этого не умею — сделай это вручную на компьютере."
+    return "Я этого не сделал: не нашёл у себя подходящего действия. Попробуй сказать иначе." if asked else reply
 
 
 _ABOUT_APPS = re.compile(r"откр|запуст|программ|приложени|chrome|хром|браузер|блокнот|notepad|проводник|explorer|vs ?code|вс ?код|bambu|бамбу", re.IGNORECASE)

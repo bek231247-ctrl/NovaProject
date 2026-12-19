@@ -121,7 +121,9 @@ def test_number_cases():
 def test_plain_formulas():
     assert plain_formulas(r"$R = \frac{U_{\text{пит}} - 3.3}{0.02} = 435 \, \Omega$") == "R = (Uпит - 3.3) / 0.02 = 435 Ω"
     assert plain_formulas(r"\[ S = \pi r^2 \]") == "S = π r²"
-    for same in ("от $5 до $10", "`echo $a_$b`", "```\n$x = $y_1\n```", "C:\\frac\\file.txt"):
+    assert plain_formulas("$(12 - 2) / 0.02 = 500$") == "(12 - 2) / 0.02 = 500"
+    assert plain_formulas("$600 / 4 = 150$") == "600 / 4 = 150"
+    for same in ("от $5 до $10", "Цена $5 и $10", "`echo $a_$b`", "```\n$x = $y_1\n```", "C:\\frac\\file.txt"):
         assert plain_formulas(same) == same
 
 

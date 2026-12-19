@@ -12,13 +12,13 @@ _CREATE = re.compile(r"\b(?:созда(?:й|йте|ть|шь)|сдела(?:й|й
 # Порядок важен: «текстовый документ» это txt, а просто «документ» уже Word
 _KINDS = (
     (FOLDER, r"папк[уаи]\b|папочк\w+"),
-    ("pptx", r"презентаци\w+|powerpoint|пауэрпоинт|pptx?\b"),
-    ("pdf", r"pdf\b|пдф\b"),
     ("xlsx", r"[еэ]ксел\w*|excel|xlsx?\b"),
     ("csv", r"csv\b"),
     ("md", r"markdown|маркдаун|md\b"),
     ("txt", r"txt\b|тхт\b|текстов\w+"),
+    ("pdf", r"pdf\b|пдф\b"),
     ("docx", r"ворд\w*|word\w*|docx?\b|документ\b|докс?\b"),
+    ("pptx", r"презентаци\w+|powerpoint|пауэрпоинт|pptx?\b"),
 )
 _PLACES = (
     ("desktop", r"(?:на\s+)?(?:мо[йеё]м?\s+)?рабоч\w+\s+стол\w*|(?:на\s+)?(?:desktop|десктоп\w*)"),

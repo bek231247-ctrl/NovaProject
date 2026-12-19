@@ -172,3 +172,98 @@ def test_claim_without_action_is_challenged(srv, monkeypatch):
     assert (srv.NOTES_DIR / "печать.txt").read_text(encoding="utf-8") == "сопло 210"
     assert srv.app_state["chat_log"][-1]["text"] == "Сохранил заметку «печать.txt»."
     assert asked[1] == srv.NOTHING_DONE and all(m.get("content") != srv.NOTHING_DONE for m in srv.ollama_messages)
+
+
+def test_needs_calculation():
+    from chat_logic import needs_calculation
+
+    for q in (
+        "Шестерня на 12 зубьев крутит шестерню на 48 зубьев. Мотор даёт 600 об/мин и момент 0,5 кг·см.",
+        "Мотор 200 шагов на оборот, микрошаг 1/16, шкив GT2 на 20 зубьев. Сколько шагов на 35 мм?",
+        "Аккумулятор 2200 мА·ч питает ESP32 (80 мА) и 4 светодиода по 15 мА. Хватит ли заряда на 18 часов?",
+        "Прямоугольная заготовка 80×50×20 мм из PLA (1,24 г/см³) с заполнением 25%. Хватит ли 30 г и сколько стоит при 9000 тенге за кг?",
+        "Какой резистор нужен для светодиода 2 В 20 мА от 12 В?",
+        "Сколько будет 17 * 24?",
+    ):
+        assert needs_calculation(q), q
+
+    for q in (
+        "Сделай корпус 70×50×30 мм со стенкой 2,5 мм",
+        "Сколько стоит SG90 на Kaspi?",
+        "Добавь 2 SG90 и 10 винтов в инвентарь",
+        "Посчитай резистор 2 В 20 мА от 12 В и запиши в заметку",
+        "Чем отличается PLA от PETG?",
+        "Сколько стоит 85 грамм?",
+    ):
+        assert not needs_calculation(q), q
+
+
+def test_calculator_extended_syntax_and_safety():
+    assert evaluate("print(2+2)") == "print(2+2) = 4"
+    assert evaluate("pow(2, 10)") == "pow(2, 10) = 1024"
+    assert evaluate("math.sqrt(9)") == "math.sqrt(9) = 3"
+    assert float(evaluate("math.pi").rpartition(" = ")[2]) == pytest.approx(3.14159)
+    assert evaluate("a = 5; a if a > 0 else 0").endswith("= 5")
+    assert evaluate("1 < 2 < 3") == "1 < 2 < 3 = да"
+    assert evaluate("2 == 2") == "2 == 2 = да"
+    for bad in ("pow(9, 999)", "math.__name__", "os.system('x')"):
+        with pytest.raises((ValueError, SyntaxError, ArithmeticError)):
+            evaluate(bad)
+
+
+def test_lost_result_checks_final_step_and_all_calls():
+    multi = [call("calculate", "V = 8*5*2 = 80\nm = V*1.24*0.25 = 24.8\ncost = m/1000*9000 = 223.2")]
+    assert lost_result("Объём 80 см³, масса 24,8 г, цена 2232 тенге.", multi) == "cost = m/1000*9000 = 223.2"
+    assert not lost_result("Объём 80 см³, масса 24,8 г, цена 223,2 тенге.", multi)
+
+    two = [call("calculate", "n2 = 600*12/48 = 150"), call("calculate", "M2 = 0.5*48/12 = 2")]
+    assert lost_result("Обороты 1500 об/мин, момент 2 кг·см.", two) == "n2 = 600*12/48 = 150"
+    assert not lost_result("Обороты 150 об/мин, момент 2 кг·см.", two)
+
+    # Не путать 0.2 Вт с 20 мА без процентов/см в ответе
+    power = [call("calculate", "P = (12-2)*0.02 = 0.2")]
+    assert lost_result("Ток 20 мА, мощность 2 Вт.", power) == "P = (12-2)*0.02 = 0.2"
+    assert not lost_result("Запас 20% от мощности.", power)
+
+
+def test_chat_request_uses_focused_think_for_pure_calc(srv):
+    calc_q = {"role": "user", "content": "Сколько будет 17 * 24?"}
+    req1 = srv._chat_request([{"role": "system", "content": "s"}, calc_q], use_tools=True)
+    assert req1["think"] is True and req1["tools"] == [srv.calculate]
+
+    req2 = srv._chat_request(
+        [
+            {"role": "system", "content": "s"},
+            calc_q,
+            {"role": "tool", "tool_name": "calculate", "content": "17*24 = 408"},
+        ],
+        use_tools=True,
+    )
+    assert req2["think"] is False and req2["tools"] == [srv.calculate]
+
+    plain_req = srv._chat_request(
+        [{"role": "system", "content": "s"}, {"role": "user", "content": "Чем отличается PLA от PETG?"}],
+        use_tools=True,
+    )
+    assert plain_req["think"] is False and len(plain_req["tools"]) == len(srv.AVAILABLE_TOOLS)
+
+
+def test_pure_calc_without_tool_is_nudged(srv, monkeypatch):
+    from test_chat import say
+
+    queue = [
+        say("400"),
+        say("", ("calculate", {"expression": "17*24"})),
+        say("17 * 24 = 408."),
+    ]
+    asked = []
+
+    def fake(messages, use_tools=True):
+        asked.append(messages[-1]["content"])
+        return type("R", (), {"message": queue.pop(0)})()
+
+    monkeypatch.setattr(srv, "call_ollama_chat", fake)
+    srv.process_chat_worker("Сколько будет 17 * 24?", False)
+    assert srv.app_state["chat_log"][-1]["text"] == "17 * 24 = 408."
+    assert asked[1] == srv.NEED_CALCULATE
+    assert all(m.get("content") != srv.NEED_CALCULATE for m in srv.ollama_messages)
