@@ -87,6 +87,7 @@ def test_note_overwrite_is_explicit(client):
 
 def test_invented_slug_creates_no_folder(srv, client):
     client.post("/api/projects", json={"name": "Метеостанция"})
+    srv.search_marketplaces = lambda **kw: {"items": [], "store_links": [{"name": "Kaspi", "url": "https://kaspi.kz"}]}
     srv.find_part_analogs("SG90", project_slug="my_project")
     srv.generate_3d_model("a", project_slug="my_project")
     client.post("/api/analogs", json={"part_name": "SG90", "project_slug": "ghost"})

@@ -36,7 +36,7 @@ def test_tools_can_chain(srv, chat):
         say("", ("generate_3d_model", {"name": "case", "project_slug": "Робот"})),
         say("Сделал"),
     )
-    assert reply == "Сделал" and seen == [True] * 3
+    assert "Создал проект" in reply and "case.stl" in reply and seen == [True] * 2
     assert (srv.PROJECTS_DIR / "робот" / "models" / "case.stl").is_file()
 
 

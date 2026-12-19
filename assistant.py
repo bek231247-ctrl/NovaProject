@@ -17,7 +17,7 @@ import psutil
 
 # === НАСТРОЙКИ ===
 ASSISTANT_NAME = "Nova"
-MODEL_NAME = "qwen3:8b"
+MODEL_NAME = "qwen3.5:4b"
 HOME_DIR = Path.home()
 NOTES_DIR = HOME_DIR / "NovaNotes"
 NOTES_DIR.mkdir(parents=True, exist_ok=True)

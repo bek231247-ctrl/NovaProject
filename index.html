@@ -298,6 +298,7 @@
     .msg-row.user .msg-time { color: var(--mat-muted); text-align: right; }
     .typing-row { display: none; align-items: center; gap: 12px; color: var(--ink-2); }
     .typing-row.visible { display: flex; }
+    .typing-row:has(#draftReply:not([hidden])) { align-items: flex-start; color: inherit; }
     .typing-row .nova-avatar svg { animation: starTurn 1.6s ease-in-out infinite; }
 
     /* ---------- Проекты ---------- */
@@ -571,6 +572,7 @@
             <div class="typing-row" id="typingRow">
               <div class="nova-avatar"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C12.9 7.8 16.2 11.1 22 12C16.2 12.9 12.9 16.2 12 22C11.1 16.2 7.8 12.9 2 12C7.8 11.1 11.1 7.8 12 2Z"/></svg></div>
               <span id="typingText">Думаю…</span>
+              <div class="msg-bubble" id="draftReply" hidden></div>
             </div>
           </div>
         </div>
@@ -2054,7 +2056,7 @@
       return row;
     }
 
-    function syncChatView(messages, busy, listening, hasConfirm) {
+    function syncChatView(messages, busy, listening, hasConfirm, draft = '') {
       const welcome = document.getElementById('welcomeScreen');
       const container = document.getElementById('chatContainer');
       const list = document.getElementById('messagesList');
@@ -2089,6 +2091,18 @@
         }
       }
       typing.classList.toggle('visible', busy && !listening && !hasConfirm && messages.length > 0);
+
+      // Ответ виден, пока модель его пишет: ждать последнего слова не нужно
+      const box = document.getElementById('draftReply');
+      if (box.dataset.text !== draft) {
+        const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 120;
+        box.dataset.text = draft;
+        box.hidden = !draft;
+        document.getElementById('typingText').hidden = Boolean(draft);
+        box.replaceChildren(...(draft ? [renderMarkdown(draft)] : []));
+        if (atBottom) scroll.scrollTop = scroll.scrollHeight;
+      }
+      if (draft) document.getElementById('coreLastReply').textContent = plainReply(draft);
     }
 
     function schedulePoll(ms) {
@@ -2148,7 +2162,7 @@
           settingsInitialized = true;
         }
 
-        syncChatView(data.chat_log || [], isBusy, isListening, hasPendingConfirm);
+        syncChatView(data.chat_log || [], isBusy, isListening, hasPendingConfirm, data.draft || '');
 
         const confirmWrap = document.getElementById('confirmWrapper');
         confirmWrap.classList.toggle('visible', hasPendingConfirm);

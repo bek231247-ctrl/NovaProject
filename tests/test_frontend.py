@@ -297,6 +297,18 @@ def test_map_card_drag_and_reset(nova):
     assert n.page.is_hidden("#mapReset")
 
 
+def test_reply_is_shown_while_it_is_written(nova):
+    n = nova(xss=True)
+    n.page.evaluate("switchScreen('chat')")
+    show = "d => syncChatView([{id: 1, role: 'user', text: 'вопрос'}], Boolean(d), false, false, d)"
+    n.page.evaluate(show, "**150 Ом**, проверь " + XSS)
+    box = n.page.locator("#draftReply")
+    assert box.is_visible() and n.page.is_hidden("#typingText")
+    assert box.locator("strong").inner_text() == "150 Ом" and box.locator("img").count() == 0
+    n.page.evaluate(show, "")
+    assert box.is_hidden()
+
+
 @pytest.mark.parametrize("width", [400, 900, 1366])
 def test_no_horizontal_scroll(nova, width):
     n = nova(viewport={"width": width, "height": 700})

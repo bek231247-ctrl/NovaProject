@@ -18,6 +18,7 @@ def srv(tmp_path, monkeypatch):
 
     assert server.PROJECTS_DIR == home / "NovaProjects"
     monkeypatch.setattr(server, "ask_confirmation", lambda text: True)
+    monkeypatch.setattr(server, "warm_up_model", lambda: None)
     yield server
     sys.modules.pop("server", None)
 

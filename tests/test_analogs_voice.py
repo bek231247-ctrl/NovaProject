@@ -24,7 +24,21 @@ def test_cached_search_is_saved_once(srv, client, monkeypatch):
     assert entries[0]["heading"].startswith("SG90 (") and OFFER["url"] in entries[0]["lines"][0]
 
 
-def test_saved_analogs_newest_first_and_safe_slug(srv, client):
+def no_offers(part_name, **kw):
+    return {"query": part_name, "items": [], "store_links": marketplace_search.build_store_links(part_name)}
+
+
+def test_chat_search_gives_prices_not_links(srv, monkeypatch):
+    fast = {**OFFER, "title": "SG90 быстрый", "url": "https://kaspi.kz/shop/p/2", "price": 12490, "delivery_text": "Сегодня"}
+    found = {"query": "SG90", "items": [OFFER, fast], "best_price": OFFER, "fastest_delivery": fast, "store_links": marketplace_search.build_store_links("SG90")}
+    monkeypatch.setattr(srv, "search_marketplaces", lambda **kw: found)
+    reply = srv.find_part_analogs("SG90")
+    assert "791 ₸, доставка: Завтра" in reply and "12 490 ₸, доставка: Сегодня" in reply and "[Ozon](https://" in reply
+    assert "Самое выгодное" in (srv.PROJECTS_DIR / "_general" / "analogs.md").read_text(encoding="utf-8")
+
+
+def test_saved_analogs_newest_first_and_safe_slug(srv, client, monkeypatch):
+    monkeypatch.setattr(srv, "search_marketplaces", no_offers)
     for part in ("A", "B"):
         srv.find_part_analogs(part)
     assert [e["heading"][0] for e in client.get("/api/analogs").json()["entries"]] == ["B", "A"]

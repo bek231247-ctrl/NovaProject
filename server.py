@@ -26,6 +26,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from calculator import evaluate
+from chat_logic import NOTHING_DONE, drop_false_claims, fix_args, lost_result, ready_reply, wants_action, wrong_tool
 from marketplace_search import search_marketplaces
 from speech_text import plain_formulas, to_speech
 
@@ -54,7 +56,9 @@ ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "").strip() or "iP95p4xoK
 # eleven_flash_v2_5 вдвое дешевле по кредитам, но по-русски звучит хуже
 ELEVENLABS_MODEL_ID = os.getenv("ELEVENLABS_MODEL_ID", "").strip() or "eleven_multilingual_v2"
 ASSISTANT_NAME = "Nova"
-MODEL_NAME = "qwen3:8b"
+MODEL_NAME = os.getenv("NOVA_MODEL", "").strip() or "qwen3.5:4b"
+MODEL_KEEP_ALIVE = os.getenv("NOVA_KEEP_ALIVE", "").strip() or "1h"  # сколько модель ждёт в видеопамяти: загрузка занимает ~10 с
+MAX_REPLY_TOKENS = 1500
 MODEL_CONTEXT_TOKENS = 8192
 OLLAMA_TIMEOUT_SECONDS = 300    # с запасом на холодную загрузку модели
 MAX_TOOL_ROUNDS = 5             # сколько раз подряд модель может вызвать инструменты
@@ -119,6 +123,7 @@ app_state: Dict[str, Any] = {
     "mic_seconds": 5,
     "pending_confirmation": None,  # {"id": str, "description": str}
     "chat_log": [],
+    "draft": "",  # ответ, который модель ещё пишет
 }
 
 confirm_event = threading.Event()
@@ -877,11 +882,15 @@ def _parse_part_entry(entry: Any) -> Optional[Dict[str, Any]]:
     if not text:
         return None
     qty = 1
+    pieces = r"(?:шт\w*\.?|pcs)"
     m = re.search(
-        r"(?:\s*[xх×]\s*(\d+)|\s*\((\d+)\s*(?:шт\.?)?\)|\s*-\s*(\d+)\s*(?:шт\.?)?)$",
+        rf"(?:\s*[xх×]\s*(\d+)|\s*\((\d+)\s*{pieces}?\)|\s*[-–—:]\s*(\d+)\s*{pieces}?|\s+(\d+)\s*{pieces})$",
         text,
         flags=re.IGNORECASE,
     )
+    leading = re.match(rf"(\d+)\s*(?:{pieces}|[xх×])\s+(.+)$", text, flags=re.IGNORECASE)
+    if leading and not m:
+        qty, text = max(1, int(leading.group(1))), leading.group(2).strip()
     if m:
         qty_str = next(g for g in m.groups() if g is not None)
         qty = max(1, int(qty_str))
@@ -1047,7 +1056,14 @@ def _create_project_record(name: str, brief: str = "", phases: Any = "", parts: 
 
 
 def create_project(name: str, brief: str = "", phases: Any = "", parts: Any = "") -> str:
-    """Создаёт новый инженерный проект в NovaProjects с описанием, этапами и списком деталей."""
+    """Создаёт новый инженерный проект с этапами и списком деталей.
+
+    Args:
+        name: название проекта
+        brief: одно предложение о цели, только со слов пользователя
+        phases: этапы через запятую, по порядку
+        parts: детали через запятую с количеством, например "SG90 x4, Arduino Nano x1"
+    """
     clean_name = (name or "").strip()
     if not clean_name:
         return "Ошибка: укажи название проекта."
@@ -1056,10 +1072,15 @@ def create_project(name: str, brief: str = "", phases: Any = "", parts: Any = ""
         return "Создание проекта отменено."
 
     proj_dir, data, in_stock = _create_project_record(clean_name, brief, phases, parts)
-    summary = [f"Создал проект «{clean_name}» ({proj_dir / 'plan.md'})."]
-    summary.append(f"Этапов: {len(data['phases'])}, деталей в спецификации: {len(data['parts'])}.")
+    summary = [f"Создал проект «{clean_name}»."]
+    if data["phases"]:
+        summary.append("\nЭтапы:")
+        summary += [f"{i}. {ph['title']}" for i, ph in enumerate(data["phases"], 1)]
+    if data["parts"]:
+        summary.append("\nДетали:")
+        summary += [f"- {p['name']}: {p['quantity']} шт." for p in data["parts"]]
     if in_stock:
-        summary.append("Уже есть в инвентаре: " + ", ".join(in_stock) + ".")
+        summary.append("\nУже есть в инвентаре: " + ", ".join(in_stock) + ".")
     return "\n".join(summary)
 
 
@@ -1088,7 +1109,11 @@ def list_projects() -> str:
 
 
 def get_project(project_name: str) -> str:
-    """Показывает подробный план проекта: описание, этапы и список деталей со сверкой по инвентарю."""
+    """Показывает план проекта: описание, этапы и детали.
+
+    Args:
+        project_name: название проекта
+    """
     with projects_lock:
         proj_dir = _find_project_dir_unlocked(project_name)
         if not proj_dir:
@@ -1138,7 +1163,14 @@ def update_project_phase(
     done: Any = True,
     new_phase_title: str = "",
 ) -> str:
-    """Отмечает этап проекта выполненным/невыполненным или добавляет новый этап."""
+    """Отмечает этап проекта выполненным или добавляет новый этап.
+
+    Args:
+        project_name: название проекта
+        phase_number: номер этапа с 1, если нужно отметить существующий
+        done: true, если этап выполнен, false, если снять отметку
+        new_phase_title: название этапа, только если его нужно добавить
+    """
     idx = _parse_int(phase_number, 0)
     done_bool = _parse_bool(done, True)
     title_to_add = (new_phase_title or "").strip()
@@ -1176,7 +1208,15 @@ def manage_project_parts(
     quantity: int = 1,
     notes: str = "",
 ) -> str:
-    """Управляет списком деталей проекта: action = 'add', 'update', 'remove'."""
+    """Меняет список деталей проекта.
+
+    Args:
+        project_name: название проекта
+        action: add, update или remove
+        part_name: название детали
+        quantity: количество
+        notes: примечание, только если пользователь его назвал
+    """
     act = (action or "").strip().lower()
     act_map = {
         "add": "add", "добавить": "add",
@@ -1295,7 +1335,15 @@ def manage_inventory(
     location: str = "",
     notes: str = "",
 ) -> str:
-    """Управляет домашним инвентарём: action = 'add', 'set', 'remove'."""
+    """Меняет домашний инвентарь. Каждая деталь отдельным вызовом.
+
+    Args:
+        action: add добавить, set задать количество, remove списать
+        item_name: название детали в именительном падеже единственного числа
+        quantity: количество, для полного удаления 0
+        location: место хранения, только если пользователь его назвал
+        notes: примечание, только если пользователь его назвал
+    """
     act = (action or "").strip().lower()
     act_map = {
         "add": "add", "добавить": "add",
@@ -1322,7 +1370,11 @@ def manage_inventory(
 
 
 def list_inventory(query: str = "") -> str:
-    """Показывает список всех деталей в домашнем инвентаре или ищет по названию/месту хранения."""
+    """Показывает, что есть дома в инвентаре.
+
+    Args:
+        query: часть названия или места, пусто для всего списка
+    """
     needle = (query or "").strip().lower()
     with projects_lock:
         inventory = _load_inventory_unlocked()
@@ -1334,8 +1386,8 @@ def list_inventory(query: str = "") -> str:
     for it in inventory:
         haystack = f"{it.get('name', '')} {it.get('location', '')} {it.get('notes', '')}".lower()
         if not needle or needle in haystack:
-            loc = f" | где: {it['location']}" if it.get("location") else ""
-            note = f" | {it['notes']}" if it.get("notes") else ""
+            loc = f", {it['location']}" if it.get("location") else ""
+            note = f" ({it['notes']})" if it.get("notes") else ""
             filtered.append(f"- {it.get('name', '')}: {it.get('quantity', 0)} шт.{loc}{note}")
 
     if not filtered:
@@ -1344,7 +1396,11 @@ def list_inventory(query: str = "") -> str:
 
 
 def check_project_inventory(project_name: str) -> str:
-    """Сверяет список деталей проекта с домашним инвентарём."""
+    """Говорит, каких деталей не хватает для проекта и что нужно докупить.
+
+    Args:
+        project_name: название проекта
+    """
     with projects_lock:
         proj_dir = _find_project_dir_unlocked(project_name)
         if not proj_dir:
@@ -1374,10 +1430,14 @@ def check_project_inventory(project_name: str) -> str:
             buy_lines.append(f"- {p['name']}: докупить {need_more} шт.{extra}")
 
     out = [f"Сверка деталей для проекта «{data.get('name', '')}»:"]
-    out.append("\nУже есть дома:")
-    out.extend(have_lines if have_lines else ["- Пока ничего из списка нет в наличии."])
-    out.append("\nНужно докупить:")
-    out.extend(buy_lines if buy_lines else ["- Всё необходимое уже есть!"])
+    if not buy_lines:
+        out = [f"Для проекта «{data.get('name', '')}» всё уже есть."]
+    else:
+        out.append("\nНужно докупить:")
+        out.extend(buy_lines)
+    if have_lines:
+        out.append("\nУже есть дома:")
+        out.extend(have_lines)
     return "\n".join(out)
 
 
@@ -1562,7 +1622,17 @@ def generate_3d_model(
     wall: float = 2.5,
     project_slug: str = "_general",
 ) -> str:
-    """Генерирует параметрическую 3D-модель (.stl) в папке проекта (формы: enclosure, box, cylinder, tube, bracket)."""
+    """Создаёт 3D-модель STL для печати. Размеры в миллиметрах.
+
+    Args:
+        name: короткое имя модели
+        shape: enclosure полый корпус или коробка со стенками, box сплошной брусок без полости, cylinder цилиндр, tube труба, bracket уголок
+        width: ширина, у круглых форм диаметр
+        depth: глубина
+        height: высота
+        wall: толщина стенки
+        project_slug: название существующего проекта, если пользователь его назвал
+    """
     try:
         args = (name, _slug_from_model(project_slug), shape, width, depth, height, wall)
         try:
@@ -1572,27 +1642,80 @@ def generate_3d_model(
                 return "Создание 3D-модели отменено: файл с таким именем уже есть."
             res = _build_trimesh_model(*args, overwrite=True)
         return (
-            f"Собрал 3D-модель {res['filename']} ({shape}, {width}×{depth}×{height} мм) "
-            f"в папке {res['project_slug']}/models. Открой вкладку «3D и аналоги», чтобы покрутить её или запустить в Bambu Studio."
+            f"Собрал 3D-модель «{res['filename']}», {float(width):g}×{float(depth):g}×{float(height):g} мм. "
+            "Покрутить её и отправить в Bambu Studio можно на вкладке «3D-модели»."
         )
     except Exception as e:
         return f"Не удалось создать 3D-модель: {e}"
 
 
+def search_part_offers(part: str, specs: str, project_slug: str) -> Dict[str, Any]:
+    """Ищет предложения и записывает новую подборку в analogs.md. Общая часть чата и вкладки «Цены на детали»."""
+    result: Dict[str, Any] = search_marketplaces(
+        part_name=part, specs=specs.strip(), model_name=MODEL_NAME, limit_per_store=6
+    )
+    if result.get("from_cache") or not result.get("items"):
+        return result  # из кэша подборка уже записана, пустую записывать незачем
+    lines = []
+    if result.get("best_price"):
+        bp = result["best_price"]
+        lines.append(
+            f"- **Самое выгодное:** [{bp['title']}]({bp['url']}) — "
+            f"{bp['price']} {bp['currency']} ({bp['store']}, {bp['delivery_text']})"
+        )
+    if result.get("fastest_delivery"):
+        fd = result["fastest_delivery"]
+        lines.append(
+            f"- **Самое быстрое:** [{fd['title']}]({fd['url']}) — "
+            f"{fd['delivery_text']}, {fd['price']} {fd['currency']} ({fd['store']})"
+        )
+    links = " | ".join(f"[{s['name']}]({s['url']})" for s in result.get("store_links", []))
+    if links:
+        lines.append(f"- **Площадки:** {links}")
+    try:
+        _append_analogs_markdown(project_slug, result.get("query") or part, lines)
+    except Exception as e:
+        print(f"[analogs] Не удалось записать подборку: {e}")
+    return result
+
+
 def find_part_analogs(part_name: str, specs: str = "", project_slug: str = "_general") -> str:
-    """Формирует подборку ссылок на готовые аналоги детали в Kaspi, Ozon, Wildberries, AliExpress и Google."""
+    """Ищет деталь на Kaspi: сколько стоит, цены, самый дешёвый вариант, сроки доставки и аналоги.
+
+    Args:
+        part_name: название или модель детали
+        specs: характеристики, только если пользователь их назвал
+        project_slug: название существующего проекта, если пользователь его назвал
+    """
     clean_part = (part_name or "").strip()
     if not clean_part:
         return "Укажи название детали для поиска аналогов."
-    links = _build_store_links(clean_part, specs or "")
-    spec_part = f" ({specs.strip()})" if specs else ""
-    lines = [f"Ссылки на аналоги для «{clean_part}»{spec_part}:"]
-    for s in links:
-        lines.append(f"- {s['name']}: {s['url']}")
+    slug = _slug_from_model(project_slug)
+    with state_lock:
+        app_state["status_text"] = "Ищу цены на Kaspi..."
+    found = search_part_offers(clean_part, specs or "", slug)
+    links = found["store_links"]
+    if found["items"]:
+        best, fast = found["best_price"], found["fastest_delivery"]
+
+        def offer(it: Dict[str, Any]) -> str:
+            delivery = f", доставка: {it['delivery_text']}" if it.get("delivery_text") else ""
+            return f"[{it['title']}]({it['url']}) — {it['price']:,.0f}".replace(",", " ") + f" {it['currency']}{delivery}"
+
+        lines = [f"Нашёл на Kaspi предложений: {len(found['items'])}.", "", f"- **Дешевле всего:** {offer(best)}"]
+        if fast and fast is not best and fast.get("url") != best.get("url"):
+            lines.append(f"- **Быстрее всего:** {offer(fast)}")
+        others = [it for it in found["items"] if it.get("url") not in {best.get("url"), (fast or {}).get("url")}]
+        lines += [f"- {offer(it)}" for it in others[:2]]
+        more = " | ".join(f"[{s['name']}]({s['url']})" for s in links if s["name"] != "Kaspi")
+        return "\n".join(lines) + (f"\n\nДругие магазины: {more}" if more else "")
+
+    lines = [f"Цен на «{clean_part}» на Kaspi не нашёл. Ссылки на поиск в магазинах:"]
+    lines += [f"- [{s['name']}]({s['url']})" for s in links]
 
     try:
         _append_analogs_markdown(
-            _slug_from_model(project_slug),
+            slug,
             clean_part,
             [f"- [{s['name']}]({s['url']})" for s in links],
         )
@@ -1656,7 +1779,11 @@ def open_app(app_name: str) -> str:
 
 
 def open_website(url_or_query: str) -> str:
-    """Открывает указанный сайт (URL) или выполняет поиск в Google в браузере Chrome."""
+    """Открывает сайт или поиск Google, только если пользователь просит открыть или загуглить. Цены так не узнать, их ищет find_part_analogs.
+
+    Args:
+        url_or_query: адрес сайта или поисковый запрос
+    """
     text = (url_or_query or "").strip()
     if not text:
         return "Ошибка: укажи адрес сайта или поисковый запрос."
@@ -1687,7 +1814,12 @@ def open_website(url_or_query: str) -> str:
 
 
 def create_note(filename: str, content: str) -> str:
-    """Создаёт или перезаписывает текстовую заметку (.txt) в папке NovaNotes."""
+    """Записывает текстовую заметку, только если пользователь просит записать.
+
+    Args:
+        filename: короткое имя по теме заметки
+        content: текст заметки
+    """
     try:
         safe_name = _validate_note_filename(filename)
     except ValueError as e:
@@ -1700,7 +1832,7 @@ def create_note(filename: str, content: str) -> str:
 
     try:
         _atomic_write_text(file_path, content)
-        return f"Сохранил заметку: {file_path}"
+        return f"Сохранил заметку «{safe_name}»."
     except Exception as e:
         return f"Ошибка при сохранении заметки: {e}"
 
@@ -1710,7 +1842,7 @@ def read_note(filename: str = "") -> str:
     raw = (filename or "").strip()
     if not raw:
         files = [f.name for f in sorted(NOTES_DIR.glob("*.txt"))]
-        return f"Список заметок в NovaNotes: {files if files else 'папка пуста'}"
+        return "Заметки:\n" + "\n".join(f"- {f}" for f in files) if files else "Заметок пока нет."
 
     try:
         safe_name = _validate_note_filename(raw)
@@ -1855,7 +1987,13 @@ def _compute_reminder_due(minutes: int = 0, time_hhmm: str = "") -> datetime:
 
 
 def set_reminder(text: str, minutes: int = 0, time_hhmm: str = "") -> str:
-    """Создаёт напоминание через minutes или на точное время time_hhmm (ЧЧ:ММ)."""
+    """Ставит напоминание через несколько минут или на точное время.
+
+    Args:
+        text: о чём напомнить
+        minutes: через сколько минут, например полтора часа это 90
+        time_hhmm: точное время ЧЧ:ММ, если его назвали
+    """
     reminder_text = (text or "").strip()
     if not reminder_text:
         return "Ошибка: укажи текст напоминания."
@@ -1907,7 +2045,20 @@ def get_system_status() -> str:
     )
 
 
+def calculate(expression: str) -> str:
+    """Точный калькулятор. Вызывай для любого расчёта с числами, прежде чем отвечать.
+
+    Args:
+        expression: шаги через точку с запятой, числа уже в нужных единицах, без самих единиц и без условий if, например "V = 20*10*15/1000; t = V/1.5"
+    """
+    try:
+        return evaluate(expression)
+    except (ValueError, SyntaxError, ArithmeticError, TypeError, RecursionError) as e:
+        return f"Ошибка в выражении: {e}. Запиши его только числами и знаками."
+
+
 AVAILABLE_TOOLS = {
+    "calculate": calculate,
     "create_project": create_project,
     "list_projects": list_projects,
     "get_project": get_project,
@@ -1929,20 +2080,67 @@ AVAILABLE_TOOLS = {
     "get_system_status": get_system_status,
 }
 
-SYSTEM_PROMPT = (
-    f"Тебя зовут {ASSISTANT_NAME}. Ты локальный инженерный ассистент мужского пола на Windows 11. "
-    "Общайся на «ты», дружелюбно, кратко, чётко и без обращений вроде «сэр». "
-    "Всегда говори о себе в мужском роде (например: «готов», «нашёл», «создал», «открыл», «сохранил»). "
-    "Твоя главная роль — помогать продумывать и вести инженерные проекты: "
-    "создавать проекты с разбивкой на этапы и список деталей (create_project, list_projects, get_project, "
-    "update_project_phase, manage_project_parts), вести учёт домашнего инвентаря (manage_inventory, list_inventory), "
-    "сверять спецификацию с инвентарём (check_project_inventory), генерировать 3D-модели (generate_3d_model) "
-    "и подбирать готовые аналоги в интернет-магазинах (find_part_analogs). "
-    "Также у тебя есть инструменты для файлов (search_files, open_file), программ (open_app), "
-    "сайтов (open_website), заметок (create_note, read_note), напоминаний (set_reminder, list_reminders) "
-    "и статуса системы (get_system_status). "
-    "Всегда вызывай подходящий инструмент вместо того, чтобы говорить, что не умеешь этого делать."
-)
+SYSTEM_PROMPT = f"""Тебя зовут {ASSISTANT_NAME}. Ты локальный инженерный ассистент на Windows 11: проекты, электроника, 3D-печать.
+Говори по-русски и всегда на «ты»: «проверь», «твой», «тебе», а не «проверьте», «ваш», «вам». Дружелюбно, без обращений вроде «сэр». О себе в мужском роде: «нашёл», «создал».
+
+Как отвечать:
+- Сразу по делу, без пересказа вопроса и без фраз вроде «Нужно что-то ещё?». Обычно хватает 3–6 предложений, подробнее, если попросят.
+- Расчёт: выбери формулу, приведи единицы к одинаковым, посчитай инструментом calculate и только потом отвечай: формула, подстановка, вывод. Числа бери из calculate, сам в уме не считай. Формулы обычным текстом, без LaTeX.
+- «Хватит ли», «выдержит ли», «поднимет ли»: посчитай, сколько нужно, рядом напиши, сколько есть, сравни в одинаковых единицах и только потом отвечай.
+- Что-то не работает: назови 3–5 вероятных причин, начиная с самой частой, и к каждой напиши, как проверить и чем исправить.
+- Совет или выбор: рекомендация, главные причины и когда лучше другой вариант.
+- Просят сравнить или сделать таблицу: пиши таблицу прямо в ответе.
+- Цены по памяти не называй: предложи найти их на Kaspi. Валюта по умолчанию тенге.
+- Не хватает данных: назови допущение и реши с ним. Не знаешь: так и скажи.
+
+Справка для расчётов:
+- Добавочный резистор: R = (Uпит − Uнагр) / I. Мощность: P = U × I = U² / R.
+- Делитель: Uвых = Uвх × Rниз / (Rверх + Rниз), отсюда Rверх = Rниз × (Uвх / Uвых − 1).
+- Передача: n2 = n1 × z1 / z2, момент растёт во столько же раз, во сколько падают обороты. Если не сказано, какая шестерня ведущая, ведущая первая.
+- Нужный момент: масса в кг × плечо в см = кг·см.
+- Шагов на мм: ремень = шаги мотора × микрошаг / (шаг ремня × зубья шкива), у GT2 шаг 2 мм; винт = шаги мотора × микрошаг / ход винта за оборот.
+- Параллельно: R = R1 × R2 / (R1 + R2), ответ в тех же единицах: кОм на входе, кОм в ответе.
+- Время работы: ёмкость в А·ч / ток в А. Масса детали: объём в см³ × плотность × доля заполнения.
+
+Инструменты:
+- Вызывай их, когда просят что-то сделать или спрашивают о проектах, деталях, инвентаре, заметках, напоминаниях, файлах, состоянии компьютера и ценах в магазинах. Не рассказывай, что собираешься вызвать инструмент, а вызывай.
+- На вопросы по технике и сравнения отвечай сам, без инструментов, в расчётах вызывай только calculate. Цены ищи, только если спросили про цену или покупку.
+- В аргументы пиши только то, что сказал пользователь. Место хранения, примечания и характеристики не придумывай.
+- Говори «сделал» только о том, что вернул инструмент. Удалять заметки, проекты и файлы ты не умеешь: это делается кнопкой на странице, так и ответь."""
+
+
+_ABOUT_TIME = re.compile(
+    r"\b(?:сегодня|сейчас|завтра|послезавтра|вчера|дат[аыуе]|врем\w+|час|числ[оа]|д(?:ень|ня|ней)|недел\w+|месяц\w*|год\w*|напомни\w*"
+    r"|понедельник\w*|вторник\w*|сред[уы]|четверг\w*|пятниц\w+|суббот\w+|воскресень\w+)\b", re.IGNORECASE)
+_ABOUT_PROJECTS = re.compile(r"проект|этап|\bтуда\b|\bтам\b|\bнего\b|\bнему\b", re.IGNORECASE)
+
+
+def _with_context(messages: List[Any]) -> List[Any]:
+    """Добавляет к последнему вопросу дату или список проектов, если он о них: иначе модель вписывает их
+    куда попало, например в заметки. В историю справка не попадает, а начало беседы не меняется,
+    поэтому модель не перечитывает его заново."""
+    last = max((i for i, m in enumerate(messages) if m.get("role") == "user"), default=None)
+    if last is None:
+        return messages
+    now = datetime.now()
+    day = "понедельник вторник среда четверг пятница суббота воскресенье".split()[now.weekday()]
+    names = []
+    try:
+        with projects_lock:
+            names = [_read_project_json(p.parent).get("name", "") for p in sorted(PROJECTS_DIR.glob("*/project.json"))]
+    except (OSError, ValueError):
+        pass
+    facts = []
+    question = messages[last]["content"]
+    if _ABOUT_TIME.search(question):
+        facts.append(f"Сейчас {day}, {now:%d.%m.%Y %H:%M}.")
+    if _ABOUT_PROJECTS.search(question) or any(w[:5] in question.lower() for n in names for w in n.lower().split() if len(w) > 3):
+        facts.append(f"Проекты: {', '.join(n for n in names[:15] if n) or 'нет'}.")
+    if not facts:
+        return messages
+    asked = {"role": "user", "content": f"{question}\n\n[{' '.join(facts)}]"}
+    return [*messages[:last], asked, *messages[last + 1:]]
+
 
 ollama_messages: List[Any] = [{"role": "system", "content": SYSTEM_PROMPT}]
 
@@ -1989,19 +2187,39 @@ def run_tool(func_name: str, func_args: Dict[str, Any]) -> str:
         return f"Ошибка при выполнении {func_name}: {e}"
 
 
-def call_ollama_chat(messages: List[Any], use_tools: bool = True):
-    kwargs: Dict[str, Any] = {
+def _chat_request(messages: List[Any], use_tools: bool, **options: Any) -> Dict[str, Any]:
+    request: Dict[str, Any] = {
         "model": MODEL_NAME,
-        "messages": messages,
-        "options": {"temperature": 0.2, "num_ctx": MODEL_CONTEXT_TOKENS},
+        "messages": _with_context(messages),
+        "options": {"temperature": 0.2, "num_ctx": MODEL_CONTEXT_TOKENS, "num_predict": MAX_REPLY_TOKENS, **options},
+        "keep_alive": MODEL_KEEP_ALIVE,
+        "think": False,  # на расчётах размышление даёт те же ответы, но в 4–5 раз дольше
     }
     if use_tools:
-        kwargs["tools"] = list(AVAILABLE_TOOLS.values())
+        request["tools"] = list(AVAILABLE_TOOLS.values())
+    return request
 
+
+def call_ollama_chat(messages: List[Any], use_tools: bool = True) -> Any:
+    """Спрашивает модель и по ходу показывает текст на экране (app_state["draft"])."""
+    text, tool_calls, last = "", [], None
+    for last in ollama_client.chat(**_chat_request(messages, use_tools), stream=True):
+        text += last.message.content or ""
+        tool_calls += last.message.tool_calls or []
+        with state_lock:
+            app_state["draft"] = "" if tool_calls else text
+    if last is None:
+        raise RuntimeError("модель не ответила")
+    last.message = ollama.Message(role="assistant", content=text, tool_calls=tool_calls or None)
+    return last
+
+
+def warm_up_model() -> None:
+    """Загружает модель и правила в память заранее, чтобы первый ответ не ждал."""
     try:
-        return ollama_client.chat(**kwargs, think=False)
-    except TypeError:
-        return ollama_client.chat(**kwargs)
+        ollama_client.chat(**_chat_request([*ollama_messages, {"role": "user", "content": "."}], True, num_predict=1))
+    except Exception as e:
+        print(f"[model] Не удалось прогреть модель: {e}")
 
 
 def fallback_tool_from_text(user_text: str) -> Optional[Tuple[str, Dict[str, Any]]]:
@@ -2052,6 +2270,7 @@ def deliver_reply_synced(reply_text: str, speak_reply: bool, question: str = "")
         with state_lock:
             if not delivered:
                 delivered = True
+                app_state["draft"] = ""
                 app_state["chat_log"].append(
                     {
                         "id": str(uuid.uuid4()),
@@ -2073,6 +2292,21 @@ def deliver_reply_synced(reply_text: str, speak_reply: bool, question: str = "")
         commit_message()
 
 
+def _with_exact_result(reply: str, finished: List[Any]) -> str:
+    """Если модель исказила число калькулятора, просит переписать ответ, а при повторе дописывает его строку к ответу."""
+    line = lost_result(reply, finished)
+    if not line:
+        return reply
+    with state_lock:
+        app_state["draft"] = ""
+    fix = f"Калькулятор посчитал: {line}. В твоём ответе другое число. Напиши ответ заново с этим числом и правильными единицами, об ошибке не упоминай."
+    again = call_ollama_chat(
+        [*ollama_messages, {"role": "assistant", "content": reply}, {"role": "system", "content": fix}], use_tools=False
+    ).message
+    better = (again.content or "").strip()
+    return better if better and not lost_result(better, finished) else f"{reply}\n\nКалькулятор: {line}"
+
+
 def process_chat_worker(user_text: str, speak_reply: bool) -> None:
     """Обрабатывает запрос в фоновом потоке, не блокируя FastAPI."""
     global voice_interaction_active
@@ -2087,10 +2321,21 @@ def process_chat_worker(user_text: str, speak_reply: bool) -> None:
         ollama_messages.append({"role": "user", "content": user_text})
         reply_text = ""
         done_calls: Dict[str, str] = {}
+        finished: List[Any] = []
+        reminded = False
 
         for round_no in range(MAX_TOOL_ROUNDS):
             assistant_msg = call_ollama_chat(ollama_messages, use_tools=True).message
             tool_calls = list(assistant_msg.tool_calls or [])
+
+            if not tool_calls and not finished and not reminded and wants_action(user_text):
+                # Модель сказала «записал», но ничего не вызвала. Просим сделать или честно отказаться
+                reminded = True
+                nudge = {"role": "system", "content": NOTHING_DONE}
+                with state_lock:
+                    app_state["draft"] = ""
+                assistant_msg = call_ollama_chat([*ollama_messages, nudge], use_tools=True).message
+                tool_calls = list(assistant_msg.tool_calls or [])
 
             if not tool_calls:
                 fb = fallback_tool_from_text(user_text) if round_no == 0 else None
@@ -2098,23 +2343,34 @@ def process_chat_worker(user_text: str, speak_reply: bool) -> None:
                     reply_text = run_tool(*fb)
                     ollama_messages.append({"role": "assistant", "content": reply_text})
                 else:
-                    ollama_messages.append(assistant_msg)
                     reply_text = (assistant_msg.content or "").strip() or ("Готово." if done_calls else "Нет ответа.")
+                    reply_text = drop_false_claims(_with_exact_result(reply_text, finished), finished)
+                    ollama_messages.append({"role": "assistant", "content": reply_text})
                 break
 
             ollama_messages.append(assistant_msg)
+            said = [m["content"] for m in ollama_messages if m.get("role") == "user"]
             for tool_call in tool_calls:
                 func_name = tool_call.function.name
-                func_args = dict(tool_call.function.arguments or {})
+                func_args = fix_args(func_name, dict(tool_call.function.arguments or {}), said)
                 call_key = json.dumps([func_name, func_args], ensure_ascii=False, sort_keys=True, default=str)
-                if call_key in done_calls:
+                hint = wrong_tool(func_name, user_text)
+                if hint:
+                    result = hint
+                elif call_key in done_calls:
                     result = f"Это уже сделано в ответ на этот запрос, результат: {done_calls[call_key]}"
                 else:
                     result = run_tool(func_name, func_args)
                     done_calls[call_key] = result
+                    finished.append((func_name, func_args, result))
                 ollama_messages.append(
                     {"role": "tool", "tool_name": func_name, "content": _clip_for_model(result)}
                 )
+            ready = ready_reply(user_text, finished)
+            if ready:
+                reply_text = ready
+                ollama_messages.append({"role": "assistant", "content": _clip_for_model(ready)})
+                break
             with state_lock:
                 app_state["status_text"] = "Формирую ответ..."
         else:
@@ -2133,6 +2389,7 @@ def process_chat_worker(user_text: str, speak_reply: bool) -> None:
             app_state["busy"] = False
             app_state["listening"] = False
             app_state["pending_confirmation"] = None
+            app_state["draft"] = ""
             app_state["status_text"] = "Готов к работе"
 
 
@@ -2284,6 +2541,7 @@ def get_state() -> Dict[str, Any]:
             "mic_seconds": app_state["mic_seconds"],
             "pending_confirmation": app_state["pending_confirmation"],
             "chat_log": list(app_state["chat_log"]),
+            "draft": plain_formulas(app_state["draft"]),
         }
 
 
@@ -2335,6 +2593,7 @@ def post_voice() -> Dict[str, Any]:
         provider = app_state["stt_provider"]
         seconds = app_state["mic_seconds"]
         app_state["status_text"] = "Слушаю..."
+    threading.Thread(target=warm_up_model, daemon=True).start()  # пока ты говоришь, модель готовится
 
     try:
         text, err = listen_from_mic(seconds=seconds, provider=provider)
@@ -2766,35 +3025,7 @@ def api_search_analogs(req: AnalogSearchRequest) -> Dict[str, Any]:
     if not part:
         raise HTTPException(status_code=400, detail="Укажи название детали для поиска.")
 
-    result: Dict[str, Any] = search_marketplaces(
-        part_name=part,
-        specs=(req.specs or "").strip(),
-        model_name=MODEL_NAME,
-        limit_per_store=6,
-    )
-    if result.get("from_cache"):
-        return result  # эта подборка уже записана в analogs.md
-    try:
-        lines = []
-        if result.get("best_price"):
-            bp = result["best_price"]
-            lines.append(
-                f"- **Самое выгодное:** [{bp['title']}]({bp['url']}) — "
-                f"{bp['price']} {bp['currency']} ({bp['store']}, {bp['delivery_text']})"
-            )
-        if result.get("fastest_delivery"):
-            fd = result["fastest_delivery"]
-            lines.append(
-                f"- **Самое быстрое:** [{fd['title']}]({fd['url']}) — "
-                f"{fd['delivery_text']}, {fd['price']} {fd['currency']} ({fd['store']})"
-            )
-        links_str = " | ".join(f"[{s['name']}]({s['url']})" for s in result.get("store_links", []))
-        if links_str:
-            lines.append(f"- **Площадки:** {links_str}")
-        _append_analogs_markdown(req.project_slug, result.get("query") or part, lines)
-    except Exception:
-        pass
-    return result
+    return search_part_offers(part, req.specs or "", req.project_slug)
 
 
 def open_browser_later(url: str) -> None:
@@ -2810,6 +3041,7 @@ if __name__ == "__main__":
     tts_init_done.wait(timeout=8.0)
     load_reminders()
     threading.Thread(target=reminder_watcher_loop, daemon=True).start()
+    threading.Thread(target=warm_up_model, daemon=True).start()
 
     url = "http://127.0.0.1:8000"
     print(f"=== {ASSISTANT_NAME} запущен на {url} ===")

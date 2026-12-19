@@ -466,7 +466,7 @@ def _llm_fallback_extract(
     model_name: str,
     limit: int,
 ) -> list[dict[str, Any]]:
-    """Быстрый резервный разбор через qwen3:8b, только если на странице реально есть цены."""
+    """Быстрый резервный разбор через локальную модель, только если на странице реально есть цены."""
     cleaned = re.sub(r"\s+", " ", page_text or "").strip()
     low = cleaned.lower()
 
@@ -494,7 +494,7 @@ def _llm_fallback_extract(
     kwargs: dict[str, Any] = {
         "model": model_name,
         "messages": [{"role": "user", "content": prompt}],
-        "options": {"temperature": 0.0, "num_predict": 350},
+        "options": {"temperature": 0.0, "num_predict": 350, "num_ctx": 8192},
         "format": "json",
     }
     try:
@@ -694,7 +694,7 @@ def _scrape_single_store_thread(
 def search_marketplaces(
     part_name: str,
     specs: str = "",
-    model_name: str = "qwen3:8b",
+    model_name: str = "qwen3.5:4b",
     limit_per_store: int = 6,
     enrich_top_n: int = 3,
 ) -> dict[str, Any]:
