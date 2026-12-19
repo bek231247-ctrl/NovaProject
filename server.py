@@ -27,6 +27,7 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from marketplace_search import search_marketplaces
+from speech_text import plain_formulas, to_speech
 
 try:
     import winsound
@@ -49,9 +50,9 @@ def load_env_file(path: Path) -> None:
 
 load_env_file(BASE_DIR / ".env")  # образец лежит в .env.example
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()
-ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "").strip() or "Gubgw9l4dtIoQA9YZHgx"  # Brian
-# Модель по умолчанию быстрая (RU+EN) и вдвое дешевле по кредитам
-ELEVENLABS_MODEL_ID = os.getenv("ELEVENLABS_MODEL_ID", "").strip() or "eleven_flash_v2_5"
+ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "").strip() or "iP95p4xoKVk53GoZ742B"  # Chris, доступен на бесплатном тарифе
+# eleven_flash_v2_5 вдвое дешевле по кредитам, но по-русски звучит хуже
+ELEVENLABS_MODEL_ID = os.getenv("ELEVENLABS_MODEL_ID", "").strip() or "eleven_multilingual_v2"
 ASSISTANT_NAME = "Nova"
 MODEL_NAME = "qwen3:8b"
 MODEL_CONTEXT_TOKENS = 8192
@@ -407,12 +408,12 @@ def tts_worker_loop() -> None:
                         pass
 
         try:
-            clean = re.sub(r"[*_`#]+", "", raw_text).strip()
+            clean = raw_text.strip()  # текст уже подготовлен в speech_text.to_speech
             if not clean:
                 notify_once()
                 continue
 
-            # 1. Сначала пробуем ElevenLabs (Brian)
+            # 1. Сначала пробуем ElevenLabs
             if (os.getenv("ELEVENLABS_API_KEY", "") or ELEVENLABS_API_KEY).strip():
                 mp3_path = ""
                 tts_backend_info["elevenlabs_error"] = "ошибка воспроизведения"
@@ -463,11 +464,11 @@ def tts_worker_loop() -> None:
 
 
 def speak_async(text: str, on_ready: Optional[Callable[[], None]] = None) -> None:
-    """Ставит фразу в очередь выделенного TTS-потока."""
+    """Ставит напоминание или подтверждение в очередь озвучки целиком, без сокращений."""
     with state_lock:
         enabled = app_state["tts_enabled"]
     if enabled:
-        tts_queue.put((text, on_ready))
+        tts_queue.put((to_speech(text, brief=False), on_ready))
     elif on_ready:
         on_ready()
 
@@ -1902,7 +1903,7 @@ def get_system_status() -> str:
         f"Дата и время: {now}\n"
         f"Батарея: {bat_info}\n"
         f"ОЗУ: свободно {ram.available / (1024**3):.1f} ГБ из {ram.total / (1024**3):.1f} ГБ\n"
-        f"Диск C:: свободно {disk.free / (1024**3):.1f} ГБ из {disk.total / (1024**3):.1f} ГБ"
+        f"Диск C: свободно {disk.free / (1024**3):.1f} ГБ из {disk.total / (1024**3):.1f} ГБ"
     )
 
 
@@ -2040,8 +2041,9 @@ def fallback_tool_from_text(user_text: str) -> Optional[Tuple[str, Dict[str, Any
     return None
 
 
-def deliver_reply_synced(reply_text: str, speak_reply: bool) -> None:
-    """Добавляет ответ в чат синхронно с моментом старта озвучки."""
+def deliver_reply_synced(reply_text: str, speak_reply: bool, question: str = "") -> None:
+    """Добавляет полный ответ в чат в момент, когда начинает звучать его короткая версия."""
+    reply_text = plain_formulas(reply_text)
     ready_event = threading.Event()
     delivered = False
 
@@ -2064,7 +2066,7 @@ def deliver_reply_synced(reply_text: str, speak_reply: bool) -> None:
         tts_on = app_state["tts_enabled"]
 
     if speak_reply and tts_on:
-        tts_queue.put((reply_text, commit_message))
+        tts_queue.put((to_speech(reply_text, question), commit_message))
         ready_event.wait(timeout=6.0)
         commit_message()
     else:
@@ -2120,7 +2122,7 @@ def process_chat_worker(user_text: str, speak_reply: bool) -> None:
             ollama_messages.append(final_msg)
             reply_text = (final_msg.content or "").strip() or "Готово."
 
-        deliver_reply_synced(reply_text, speak_reply)
+        deliver_reply_synced(reply_text, speak_reply, user_text)
 
     except Exception as e:
         del ollama_messages[prev_len:]

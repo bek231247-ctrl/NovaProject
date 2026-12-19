@@ -248,7 +248,7 @@
     #coreStateBadge { font: 600 18px/1.3 var(--display); color: #fff; }
     .core-last-reply { max-width: 360px; padding: 4px 10px; border: 0; border-radius: 6px; background: none; color: var(--mat-text); }
     .core-last-reply:hover { background: var(--mat-raised); }
-    .core-last-reply > span { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .core-last-reply > span { display: -webkit-box; -webkit-line-clamp: 5; line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
     .map-reset { position: absolute; right: 18px; top: 24px; z-index: 6; }
 
     /* ---------- Строка команды и подтверждение ---------- */
@@ -277,6 +277,21 @@
     .msg-row.reminder { justify-content: center; }
     .nova-avatar { width: 30px; height: 30px; border-radius: 6px; background: var(--mat); color: var(--mark); display: grid; place-items: center; flex-shrink: 0; }
     .msg-bubble { max-width: 72ch; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .md { white-space: normal; }
+    .md > * + *, .md li > * + * { margin-top: 8px; }
+    .md ul, .md ol { padding-left: 22px; }
+    .md li + li, .md li > ul, .md li > ol { margin-top: 4px; }
+    .md li::marker { color: var(--ink-2); }
+    .md h4 { margin-top: 16px; font-size: 17px; }
+    .md > h4:first-child { margin-top: 0; }
+    .md code { padding: 1px 5px; border-radius: 4px; background: var(--sheet-2); font: 0.92em Consolas, monospace; }
+    .md pre { padding: 12px 14px; border-radius: 6px; background: var(--sheet-2); overflow-x: auto; }
+    .md pre code { padding: 0; background: none; white-space: pre; overflow-wrap: normal; }
+    .md .md-table { overflow-x: auto; }
+    .md table { width: auto; }
+    .md th, .md td { padding: 6px 14px 6px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; overflow-wrap: normal; }
+    .md th:first-child, .md td:first-child { padding-left: 0; }
+    .md th:last-child, .md td:last-child { text-align: left; }
     .msg-row.user .msg-bubble { max-width: 80%; padding: 10px 15px; border-radius: 10px 10px 2px 10px; background: var(--mat); color: #fff; }
     .msg-row.reminder .msg-bubble { padding: 10px 16px; border-radius: 6px; background: #fdf0c0; }
     .msg-time { margin-top: 3px; font-size: 13px; color: var(--ink-2); }
@@ -1901,6 +1916,116 @@
       }
     }
 
+    // Ответы модели приходят в Markdown. Узлы собираются через textContent, поэтому HTML из ответа не выполняется
+    function renderInline(parent, text) {
+      const marks = /`([^`]+)`|\*\*(.+?)\*\*|(?<![\w*])\*(?=\S)([^*]*[^\s*])\*(?!\w)|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)\]»]*[^\s<>)\]».,;:!?])/g;
+      const add = (tag, value) => {
+        const el = document.createElement(tag);
+        if (tag === 'code') el.textContent = value;
+        else renderInline(el, value);
+        parent.appendChild(el);
+        return el;
+      };
+      let last = 0;
+      for (const m of text.matchAll(marks)) {
+        parent.append(text.slice(last, m.index));
+        last = m.index + m[0].length;
+        if (m[1]) add('code', m[1]);
+        else if (m[2]) add('strong', m[2]);
+        else if (m[3]) add('em', m[3]);
+        else {
+          const a = document.createElement('a');
+          a.href = m[5] || m[6];
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          if (m[4]) renderInline(a, m[4]);
+          else a.textContent = m[6].replace(/^https?:\/\/(?:[^/?#]*@)?(?:www\.)?/, '').split(/[/?#]/)[0] || m[6];
+          parent.appendChild(a);
+        }
+      }
+      parent.append(text.slice(last));
+    }
+
+    function renderMarkdown(text) {
+      const root = document.createElement('div');
+      root.className = 'md';
+      const block = (tag, value, parent = root) => {
+        const el = document.createElement(tag);
+        if (value) renderInline(el, value);
+        parent.appendChild(el);
+        return el;
+      };
+      const lines = text.split(/\r?\n/);
+      let lists = [];        // открытые списки: отступ, сам список, последний пункт
+      let paragraph = null;  // абзац, к которому относятся следующие строки
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trimEnd();
+        const indent = line.match(/^\s*/)[0].replace(/\t/g, '    ').length;
+        const body = line.trim();
+        if (body.startsWith('```')) {
+          const code = [];
+          while (++i < lines.length && !lines[i].trim().startsWith('```')) code.push(lines[i]);
+          block('code', '', block('pre')).textContent = code.join('\n');
+          lists = []; paragraph = null;
+          continue;
+        }
+        if (!body || /^([-*_])\s*(\1\s*){2,}$/.test(body)) { paragraph = null; continue; }
+        if (body.startsWith('|') && /^\|?[\s:|-]+\|?$/.test(lines[i + 1]?.trim() || '')) {
+          const wrap = block('div');
+          wrap.className = 'md-table';
+          const table = block('table', '', wrap);
+          for (let head = true; i < lines.length && lines[i].trim().startsWith('|'); i++, head = false) {
+            const row = block('tr', '', table);
+            for (const cell of lines[i].trim().replace(/^\||\|$/g, '').split('|')) block(head ? 'th' : 'td', cell.trim(), row);
+            if (head) i++;   // строка «---» под шапкой
+          }
+          i--; lists = []; paragraph = null;
+          continue;
+        }
+        const heading = body.match(/^#{1,6}\s+(.+)$/);
+        if (heading) { block('h4', heading[1].replace(/^\*\*(.+)\*\*$/, '$1')); lists = []; paragraph = null; continue; }
+        const item = body.match(/^(?:[-*•+]|(\d{1,3})[.)])\s+(.+)$/);
+        if (item) {
+          while (lists.length && indent < lists.at(-1).indent) lists.pop();
+          const tag = item[1] ? 'ol' : 'ul';
+          let open = lists.at(-1);
+          if (!open || indent > open.indent + 1) {
+            open = { indent, el: block(tag, '', open ? open.item : root) };
+            lists.push(open);
+          } else if (open.el.localName !== tag) {
+            open.el = block(tag, '', open.el.parentNode);
+          }
+          if (item[1] && !open.el.children.length) open.el.start = Number(item[1]);
+          const done = { '✓': '✓ ', '✔': '✓ ', x: '✓ ', X: '✓ ' };
+          const label = item[2].replace(/^\[([ xX✓✔○●])\]\s*/, (_, c) => done[c] || '');
+          open.item = block('li', label, open.el);
+          paragraph = open.item;
+          continue;
+        }
+        // Обычная строка: продолжение пункта или абзаца, иначе новый абзац
+        if (paragraph) {
+          paragraph.append(document.createElement('br'));
+          renderInline(paragraph, body);
+        } else {
+          const inItem = lists.length && indent > lists.at(-1).indent;
+          if (!inItem) lists = [];
+          paragraph = block('p', body, inItem ? lists.at(-1).item : root);
+        }
+      }
+      return root;
+    }
+
+    // Подпись под звездой: те же слова без разметки, каждый пункт с новой строки
+    function plainReply(text) {
+      return text
+        .replace(/```[^\n]*\n?/g, '')
+        .replace(/\[([^\]]+)\]\(https?:[^)\s]+\)/g, '$1')
+        .replace(/^\s*(?:[-*•+]\s+|#{1,6}\s+|\|[\s:|-]+\|\s*$)/gm, '')
+        .replace(/\*\*|`/g, '')
+        .replace(/[ \t]*\n\s*/g, '\n')
+        .trim();
+    }
+
     function createMessageElement(m) {
       const row = document.createElement('div');
       row.className = `msg-row ${m.role}`;
@@ -1912,9 +2037,13 @@
       }
       const bubble = document.createElement('div');
       bubble.className = 'msg-bubble';
-      const txt = document.createElement('div');
-      txt.textContent = m.text;
-      bubble.appendChild(txt);
+      if (m.role === 'assistant') {
+        bubble.appendChild(renderMarkdown(m.text));
+      } else {
+        const txt = document.createElement('div');
+        txt.textContent = m.text;
+        bubble.appendChild(txt);
+      }
       if (m.time) {
         const t = document.createElement('div');
         t.className = 'msg-time';
@@ -1956,7 +2085,7 @@
 
         const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
         if (lastAssistant) {
-          document.getElementById('coreLastReply').textContent = lastAssistant.text;
+          document.getElementById('coreLastReply').textContent = plainReply(lastAssistant.text);
         }
       }
       typing.classList.toggle('visible', busy && !listening && !hasConfirm && messages.length > 0);

@@ -32,8 +32,8 @@ def browser():
 
 
 class Nova:
-    def __init__(self, browser, xss=False, accept=True, confirm=None, **ctx):
-        self.confirm = confirm
+    def __init__(self, browser, xss=False, accept=True, confirm=None, reply="hi", **ctx):
+        self.confirm, self.reply = confirm, reply
         self.log, self.errors, self.dialogs, self.held = [], [], [], []
         self.busy, self.hold = 0, None
         self.v = (lambda s: s + XSS) if xss else (lambda s: s)
@@ -84,7 +84,7 @@ class Nova:
         out = {"ok": True}
         if path == "/api/state":
             self.busy = max(0, self.busy - 1)
-            out = {"assistant_name": "Nova", "busy": self.busy > 0, "listening": False, "status_text": v("s"), "tts_enabled": False, "tts_voice": v("Pavel"), "stt_provider": "auto", "mic_seconds": 5, "pending_confirmation": self.confirm, "chat_log": [{"id": "1", "role": "assistant", "text": v("hi"), "time": "1"}]}
+            out = {"assistant_name": "Nova", "busy": self.busy > 0, "listening": False, "status_text": v("s"), "tts_enabled": False, "tts_voice": v("Pavel"), "stt_provider": "auto", "mic_seconds": 5, "pending_confirmation": self.confirm, "chat_log": [{"id": "1", "role": "assistant", "text": v(self.reply), "time": "1"}]}
         elif path == "/api/chat":
             self.busy = 3
         elif path == "/api/projects":
@@ -132,6 +132,26 @@ def test_hologram_shows_model_on_start(nova):
     n = nova()
     n.page.wait_for_function("document.getElementById('mm-holo-label').textContent === 'a.stl'")
     n.wait_calls("GET", "/api/models/file")
+
+
+def test_reply_markdown_is_formatted_safely(nova):
+    reply = (
+        "Готово. Статус:\n\n- **Батарея:** 48%  \n- **Этапы:**\n  1. [○] Печать\n  2. [✓] Сборка\n\n"
+        "### Код\n```py\n**x** = 2 * 3 * 4\n```\n| Плата | Цена |\n|---|---|\n| `ESP32` | 5 |\n\n"
+        "[Kaspi](https://kaspi.kz/a?b=1) и [плохая](javascript:alert(1)), http://[x, 2 * 3 * 4"
+    )
+    n = nova(reply=reply, xss=True)
+    md = n.page.locator("#messagesList .md")
+    n.page.wait_for_function("document.querySelector('#messagesList .md')")
+    assert md.locator("strong").all_text_contents() == ["Батарея:", "Этапы:"]
+    assert md.locator("ul > li > ol > li").all_text_contents() == ["Печать", "✓ Сборка"]
+    assert md.locator("pre").text_content() == "**x** = 2 * 3 * 4"
+    assert md.locator("td").all_text_contents() == ["ESP32", "5"]
+    assert md.locator("a").evaluate_all("els => els.map(a => a.textContent)") == ["Kaspi", "[x"]
+    assert "2 * 3 * 4" in md.locator("p").last.text_content()
+    assert md.locator("img").count() == 0 and not n.page.evaluate("window.__x")
+    caption = n.page.locator("#coreLastReply").text_content()
+    assert caption.startswith("Готово. Статус:\nБатарея: 48%\nЭтапы:") and "**Б" not in caption
 
 
 def test_map_refreshes_while_command_input_focused(nova):
