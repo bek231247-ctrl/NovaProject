@@ -7,7 +7,7 @@
   <link
     rel="icon"
     type="image/svg+xml"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230a2c2b'/%3E%3Cpath d='M32 8 C34 25 39 30 56 32 C39 34 34 39 32 56 C30 39 25 34 8 32 C25 30 30 25 32 8 Z' fill='%23f4c430'/%3E%3C/svg%3E"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111a25'/%3E%3Cpath d='M32 8 C34 25 39 30 56 32 C39 34 34 39 32 56 C30 39 25 34 8 32 C25 30 30 25 32 8 Z' fill='%23ffb13b'/%3E%3C/svg%3E"
   />
   <script type="importmap">
     {
@@ -18,27 +18,28 @@
     }
   </script>
   <style>
-    /* Образ: коврик для резки с жёлтой разметкой, на нём лежат светлые листы.
-       Коврик виден там, где что-то лежит на столе: меню, карта, 3D. Остальное спокойное. */
+    /* Образ: стол 3D-принтера вечером в мастерской. Всё спокойное и сине-серое,
+       единственный яркий цвет это пластик: он красит и модель, и главные кнопки.
+       Цвет выбирает человек, скрипт кладёт его в --filament. */
     :root {
-      --mat: #0f3f3d;
-      --mat-deep: #0a2c2b;
-      --mat-raised: #175350;
-      --mat-line: rgba(190, 226, 214, 0.1);
-      --mat-text: #e3efea;
-      --mat-muted: #a3c2b9;
-      --mark: #f4c430;
+      color-scheme: dark;
+      --filament: #ffb13b;
 
-      --paper: #f3f6f2;
-      --sheet: #ffffff;
-      --sheet-2: #e7ede8;
-      --ink: #12211f;
-      --ink-2: #4a5c58;
-      --rule: #cad5ce;
-      --control: #7f918b;
+      --base: #17212e;
+      --base-deep: #111a25;
+      --light: #3b5068;
+      --panel: #212e3d;
+      --raised: #2d3c4e;
+      --raised-2: #394a5f;
+      --line: rgba(190, 212, 236, 0.16);
+      --control: #71869d;
 
-      --danger: #b3261e;
-      --ok: #17663a;
+      --text: #f0f4f8;
+      --text-2: #afbecd;
+      --ink: #141c26;
+
+      --danger: #ff9d92;
+      --ok: #86dfae;
 
       --display: Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif;
       --body: "Segoe UI Variable Text", "Segoe UI", Roboto, sans-serif;
@@ -46,24 +47,21 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { height: 100%; }
-    body {
-      overflow: hidden;
-      background: var(--paper);
-      color: var(--ink);
-      font: 15px/1.45 var(--body);
-    }
+    body { overflow: hidden; background: var(--base); color: var(--text); font: 15px/1.45 var(--body); }
     button, input, select, textarea { font: inherit; color: inherit; }
     button { cursor: pointer; }
     button:disabled { cursor: not-allowed; }
     h1, h2, h3 { font-family: var(--display); font-weight: 600; line-height: 1.2; }
-    h1 { font-size: 27px; }
-    h2 { font-size: 19px; }
+    h1 { font-size: 32px; }
+    h2 { font-size: 20px; }
     h3 { font-size: 16px; }
     a { color: inherit; }
-    :focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; box-shadow: 0 0 0 2px var(--ink); }
+    :focus-visible { outline: 2px solid var(--filament); outline-offset: 2px; }
+    ::selection { background: var(--filament); color: var(--ink); }
     [hidden] { display: none !important; }
+    * { scrollbar-width: thin; scrollbar-color: var(--raised-2) transparent; }
 
-    .muted { color: var(--ink-2); }
+    .muted { color: var(--text-2); }
     .small { font-size: 13px; }
     .error-text { color: var(--danger); }
     .row { display: flex; align-items: center; gap: 8px; }
@@ -71,333 +69,356 @@
     .stack { display: flex; flex-direction: column; gap: 12px; }
     .clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-    .icon { width: 20px; height: 20px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .icon { width: 20px; height: 20px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
     /* ---------- Каркас ---------- */
-    .app-shell { height: 100vh; display: grid; grid-template-columns: 224px minmax(0, 1fr); }
+    .app-shell { height: 100vh; display: grid; grid-template-columns: 220px minmax(0, 1fr); }
     .workspace { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
     .screen { display: none; flex: 1; min-height: 0; flex-direction: column; }
     .screen.active { display: flex; }
 
     /* ---------- Боковое меню ---------- */
-    .sidebar {
-      background: var(--mat-deep);
-      color: var(--mat-text);
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      padding: 16px 12px;
-      overflow-y: auto;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 14px; font: 600 23px/1 var(--display); }
-    .brand svg { color: var(--mark); flex-shrink: 0; }
+    .sidebar { display: flex; flex-direction: column; gap: 2px; padding: 18px 12px 14px; background: var(--base-deep); overflow-y: auto; }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 16px; font: 600 25px/1 var(--display); }
+    .brand svg { color: var(--filament); flex-shrink: 0; }
     .brand.thinking svg { animation: starTurn 1.6s ease-in-out infinite; }
-    .project-pick { padding: 0 2px 14px; }
-    .project-pick label { display: block; padding: 0 8px 5px; font-size: 13px; color: var(--mat-muted); }
-    .project-pick select { width: 100%; text-overflow: ellipsis; background: var(--mat-raised); border-color: transparent; color: #fff; }
-    .nav-btn {
-      position: relative;
-      display: flex;
-      align-items: center;
-      gap: 11px;
-      width: 100%;
-      min-height: 42px;
-      padding: 8px 10px;
-      border: 0;
-      border-radius: 6px;
-      background: none;
-      color: var(--mat-text);
-      text-align: left;
-    }
-    .nav-btn .icon { color: var(--mat-muted); }
-    .nav-btn:hover { background: var(--mat); }
-    .nav-btn.active { background: var(--mark); color: var(--ink); font-weight: 600; }
-    .nav-btn.active .icon { color: var(--ink); }
-    .nav-btn.open { background: var(--mat-raised); }
-    .nav-gap { height: 1px; margin: 10px; background: rgba(190, 226, 214, 0.2); flex-shrink: 0; }
+    .find-btn { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; margin-bottom: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--base); color: var(--text-2); text-align: left; }
+    .find-btn:hover { border-color: var(--control); color: var(--text); }
+    .find-btn .icon { width: 18px; height: 18px; }
+    .find-btn kbd { margin-left: auto; font: 12px var(--body); white-space: nowrap; }
+    .project-pick { padding: 0 0 14px; }
+    .project-pick label { display: block; padding: 0 10px 5px; font-size: 13px; color: var(--text-2); }
+    .project-pick select { width: 100%; text-overflow: ellipsis; border-color: transparent; background-color: var(--raised); font-weight: 600; }
+    .nav-btn { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 7px 10px; border: 0; border-radius: 10px; background: none; color: var(--text-2); text-align: left; }
+    .nav-btn:hover { background: var(--base); color: var(--text); }
+    .nav-btn.active { background: var(--raised); color: var(--text); font-weight: 600; }
+    .nav-btn.active .icon { color: var(--filament); }
+    .nav-btn.open { background: var(--panel); color: var(--text); }
+    .nav-gap { height: 1px; margin: 10px; background: var(--line); flex-shrink: 0; }
     .nav-bottom { margin-top: auto; padding-top: 12px; }
-    .status { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 14px; color: var(--mat-text); }
-    .status-dot { width: 10px; height: 10px; border-radius: 50%; background: #74d3a0; flex-shrink: 0; }
-    .status-dot.pulse { background: var(--mark); animation: blink 1.1s ease-in-out infinite; }
-    .status-dot.offline { background: #ff9b8f; }
+    .status { display: flex; align-items: center; gap: 12px; padding: 8px 15px; font-size: 14px; color: var(--text-2); }
+    .status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
+    .status-dot.pulse { background: var(--filament); animation: blink 1.1s ease-in-out infinite; }
+    .status-dot.offline { background: var(--danger); }
 
     /* ---------- Кнопки и поля ---------- */
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-      min-height: 40px;
-      padding: 7px 15px;
-      border: 1px solid var(--control);
-      border-radius: 6px;
-      background: var(--sheet);
-      color: var(--ink);
-      font-weight: 500;
-      text-decoration: none;
-      white-space: nowrap;
-    }
-    .btn:hover:not(:disabled) { background: var(--sheet-2); border-color: var(--ink); }
-    .btn:disabled { opacity: 0.5; }
-    .btn.primary { background: var(--mat); border-color: var(--mat); color: #fff; font-weight: 600; }
-    .btn.primary:hover:not(:disabled) { background: var(--mat-deep); border-color: var(--mat-deep); }
-    .btn.quiet { border-color: transparent; background: none; }
-    .btn.quiet:hover:not(:disabled) { background: var(--sheet-2); }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 7px 16px; border: 1px solid transparent; border-radius: 10px; background: var(--raised); color: var(--text); font-weight: 600; text-decoration: none; white-space: nowrap; }
+    .btn:hover:not(:disabled) { background: var(--raised-2); }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.45; }
+    .btn.primary { background: var(--filament); color: var(--ink); }
+    .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--filament) 82%, white); }
+    .btn.quiet { background: none; color: var(--text-2); }
+    .btn.quiet:hover:not(:disabled) { background: var(--raised); color: var(--text); }
     .btn.danger { color: var(--danger); }
-    .btn.danger:hover:not(:disabled) { background: #fbeae8; border-color: var(--danger); }
-    .btn.sm { min-height: 32px; padding: 3px 11px; font-size: 14px; }
+    .btn.danger:hover:not(:disabled) { background: #4a2d32; color: #ffd0ca; }
+    .btn.sm { min-height: 32px; padding: 3px 12px; border-radius: 8px; font-size: 14px; }
     .btn.square { width: 32px; padding: 0; }
 
-    input, select, textarea {
-      min-height: 40px;
-      padding: 8px 11px;
-      border: 1px solid var(--control);
-      border-radius: 6px;
-      background: var(--sheet);
-      min-width: 0;
-    }
-    ::placeholder { color: #66766f; opacity: 1; }
-    input[type="checkbox"] { min-height: 0; width: 18px; height: 18px; accent-color: var(--mat); flex-shrink: 0; cursor: pointer; }
+    input, select, textarea { min-height: 40px; min-width: 0; padding: 8px 12px; border: 1px solid var(--control); border-radius: 10px; background: var(--base); }
+    input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover { border-color: var(--text-2); }
+    input:disabled { opacity: 0.45; }
+    select { appearance: none; padding-right: 34px; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23afbecd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 13px center; }
+    option, optgroup { background: var(--panel); color: var(--text); }
+    ::placeholder { color: #93a5b7; opacity: 1; }
+    input[type="checkbox"] { appearance: none; display: grid; place-items: center; width: 20px; height: 20px; min-height: 0; padding: 0; border: 1.5px solid var(--control); border-radius: 6px; background: none; flex-shrink: 0; cursor: pointer; }
+    input[type="checkbox"]:checked { background: var(--filament); border-color: var(--filament); }
+    input[type="checkbox"]:checked::after { content: ""; width: 10px; height: 5px; margin-top: -3px; border: solid var(--ink); border-width: 0 0 2.4px 2.4px; transform: rotate(-45deg); }
     .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-    .field > label { font-size: 14px; color: var(--ink-2); }
+    .field > label { font-size: 14px; color: var(--text-2); }
     .field.full { grid-column: 1 / -1; }
     .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .form-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 
-    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; background: var(--sheet-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
-    .badge.ok { color: var(--ok); background: #dff1e5; }
-    .badge.miss { color: var(--danger); background: #fbe4e1; }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 6px; background: var(--raised); font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .badge.ok { color: var(--ok); background: #1f4038; }
+    .badge.miss { color: #ffb9b0; background: #4a2d32; }
+
+    /* Этапы проекта как слои печати: сколько сделано, столько и напечатано */
+    .layers { display: flex; gap: 4px; height: 10px; }
+    .layers i { flex: 1; border-radius: 3px; background: var(--raised-2); }
+    .layers i.done { background: var(--filament); }
+
+    .swatches { display: flex; align-items: center; gap: 2px; }
+    .swatch { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; }
+    .swatch::before { content: ""; width: 18px; height: 18px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 5px var(--c), inset 0 0 0 9px rgba(17, 26, 37, 0.45); }
+    .swatch:hover::before { transform: scale(1.15); }
+    .swatch[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--text); }
 
     /* ---------- Рабочие экраны ---------- */
-    .screen-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 28px 16px; flex-shrink: 0; }
-    .screen-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 28px 32px; }
-    .panel { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 18px 20px; }
+    .screen-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 32px 18px; flex-shrink: 0; }
+    .screen-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 32px 36px; }
+    .panel { position: relative; background: var(--panel); border-radius: 14px; padding: 20px 22px; }
     .panel > h2, .panel > h3 { margin-bottom: 14px; }
-    .list-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 7px 0; border-bottom: 1px solid var(--rule); }
+    .list-row { display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 8px 0; border-bottom: 1px solid var(--line); }
     .list-row .grow { overflow-wrap: anywhere; }
-    .progress { height: 8px; border-radius: 4px; background: var(--sheet-2); overflow: hidden; }
-    .progress > div { height: 100%; background: var(--mat); border-right: 3px solid var(--mark); transition: width 0.3s ease; }
-    .check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; overflow-wrap: anywhere; }
-    .check input { margin-top: 2px; }
-    .check .done { text-decoration: line-through; color: var(--ink-2); }
-    .empty { padding: 28px 20px; text-align: center; color: var(--ink-2); }
+    .check { display: flex; align-items: flex-start; gap: 11px; cursor: pointer; overflow-wrap: anywhere; }
+    .check input { margin-top: 1px; }
+    .check .done { text-decoration: line-through; color: var(--text-2); }
+    .check:hover input:not(:checked) { border-color: var(--filament); }
+    .empty { padding: 40px 20px; text-align: center; color: var(--text-2); }
 
-    /* ---------- Главная: карта на коврике ---------- */
-    .mat-surface {
-      background-color: var(--mat);
-      background-image:
-        linear-gradient(var(--mat-line) 1px, transparent 1px), linear-gradient(90deg, var(--mat-line) 1px, transparent 1px),
-        linear-gradient(var(--mat-line) 1px, transparent 1px), linear-gradient(90deg, var(--mat-line) 1px, transparent 1px);
-      background-size: 100px 100px, 100px 100px, 20px 20px, 20px 20px;
-    }
-    #screen-overview { position: relative; }
-    .map-viewport { flex: 1; min-height: 0; overflow: auto; }
-    .map-stage {
-      position: relative;
-      display: grid;
-      grid-template-columns: minmax(250px, 340px) minmax(300px, 430px) minmax(250px, 340px);
-      justify-content: space-between;
-      gap: 20px 48px;
-      min-height: 100%;
-      padding: 34px 40px 24px;
-    }
-    /* Жёлтая линейка по верхнему краю: главный знак коврика */
-    .map-stage::before {
-      content: "";
-      position: absolute;
-      inset: 0 0 auto;
-      height: 14px;
-      background-image:
-        repeating-linear-gradient(90deg, var(--mark) 0 2px, transparent 2px 100px),
-        repeating-linear-gradient(90deg, var(--mark) 0 1px, transparent 1px 20px);
-      background-size: 100% 14px, 100% 7px;
-      background-repeat: no-repeat;
-      pointer-events: none;
-    }
-    .map-col { display: flex; flex-direction: column; justify-content: space-evenly; gap: 18px; min-width: 0; }
-    .map-col.center { justify-content: space-between; align-items: center; align-self: start; min-height: min(100%, calc(100vh - 146px)); }
-    .map-col.center .mm-node { width: 100%; }
-    #map-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-    .map-link { fill: none; stroke: var(--mark); stroke-width: 1.6; opacity: 0.6; }
-    .map-link.lit { opacity: 1; stroke-width: 3; }
-    .map-link.busy { stroke-dasharray: 10 7; animation: linkFlow 0.7s linear infinite; }
+    /* ---------- Главная: стол принтера ---------- */
+    .stage-light { background: radial-gradient(ellipse 62% 58% at 50% 42%, var(--light), #26364a 52%, var(--base) 100%); }
+    #screen-overview { position: relative; overflow: hidden; }
+    #holo-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: grab; pointer-events: auto; }
+    #holo-canvas:active { cursor: grabbing; }
+    /* Пустые места над сценой пропускают мышь к модели */
+    .map-viewport { flex: 1; min-height: 0; overflow: auto; pointer-events: none; container-type: size; }
+    .map-stage { display: grid; grid-template-columns: 316px minmax(0, 1fr) 316px; gap: 16px; min-height: 100%; padding: 26px 28px 10px; }
+    .map-col { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    /* Подпись модели остаётся на месте, когда боковые карточки прокручиваются */
+    .map-col.center { position: sticky; top: 0; align-self: start; height: calc(100cqh - 36px); justify-content: flex-end; align-items: center; }
+    .mm-node, .model-dock, .console { pointer-events: auto; }
 
-    .mm-node { position: relative; z-index: 1; background: var(--paper); border-radius: 7px; box-shadow: 0 2px 0 rgba(4, 22, 21, 0.55); }
-    .mm-node.dragging { z-index: 5; box-shadow: 0 10px 22px rgba(4, 22, 21, 0.5); }
-    .mm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 8px 5px 15px; cursor: grab; user-select: none; touch-action: none; }
+    .mm-node { position: relative; z-index: 1; border-radius: 14px; background: rgba(31, 44, 59, 0.93); }
+    .mm-node.dragging { z-index: 5; box-shadow: 0 14px 34px rgba(8, 14, 22, 0.55); }
+    .mm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 9px 8px 3px 18px; cursor: grab; user-select: none; touch-action: none; }
     .mm-head:active { cursor: grabbing; }
-    .mm-body { padding: 3px 15px 14px; display: flex; flex-direction: column; gap: 8px; }
+    .mm-body { padding: 3px 18px 16px; display: flex; flex-direction: column; gap: 8px; }
     .mm-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
-    .mm-pick { flex: 1; min-width: 0; min-height: 32px; padding: 3px 8px; margin-left: -8px; border: 0; border-radius: 5px; background: none; text-align: left; }
-    .mm-pick:hover { background: var(--sheet-2); }
-    .mm-item.holo-active .mm-pick { background: var(--sheet-2); box-shadow: inset 3px 0 0 var(--mark); padding-left: 12px; font-weight: 600; }
+    .mm-pick { min-height: 32px; padding: 3px 10px; margin-inline: -10px; border: 0; border-radius: 8px; background: none; text-align: left; }
+    .mm-pick:hover { background: var(--raised); }
     .mm-item a { text-decoration: none; }
     .mm-item a:hover { text-decoration: underline; }
-    #node-next { border-top: 5px solid var(--mark); }
-    #mm-next-body .next-title { font: 600 20px/1.25 var(--display); overflow-wrap: anywhere; }
+    .price-find { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 
-    .holo { position: relative; height: 140px; margin: 0 8px; border-radius: 5px; background: radial-gradient(circle at 50% 55%, #1c6660, var(--mat-deep) 75%); overflow: hidden; }
-    #holo-canvas { display: block; width: 100%; height: 100%; }
-    #node-files .mm-body { padding-top: 8px; gap: 3px; }
+    /* Следующий шаг это самая крупная надпись на экране: ради неё сюда и заходят */
+    #node-next { background: none; }
+    #node-next .mm-head { min-height: 0; padding: 0; }
+    #node-next .mm-head h3 { color: var(--text-2); font: 15px var(--body); }
+    #node-next .mm-body { padding: 4px 0 10px; gap: 14px; align-items: flex-start; }
+    .next-title { font: 600 38px/1.08 var(--display); letter-spacing: -0.01em; overflow-wrap: anywhere; text-wrap: balance; }
+    .next-title.long { font-size: 27px; line-height: 1.15; }
+    .next-title::first-letter { text-transform: uppercase; }
 
-    .core-node { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; color: var(--mat-text); }
-    .core-orb { width: 168px; height: 168px; border: 0; border-radius: 50%; background: none; }
-    .core-orb:hover:not(:disabled) { background: rgba(244, 196, 48, 0.08); }
-    #supernova-canvas { display: block; width: 168px; height: 168px; }
-    #coreStateBadge { font: 600 18px/1.3 var(--display); color: #fff; }
-    .core-last-reply { max-width: 360px; padding: 4px 10px; border: 0; border-radius: 6px; background: none; color: var(--mat-text); }
-    .core-last-reply:hover { background: var(--mat-raised); }
-    .core-last-reply > span { display: -webkit-box; -webkit-line-clamp: 5; line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
-    .map-reset { position: absolute; right: 18px; top: 24px; z-index: 6; }
+    .model-dock { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 100%; padding: 0 4px 6px; text-align: center; }
+    #mm-holo-label { max-width: 100%; font: 600 21px/1.2 var(--display); }
+    #mm-files-body { display: flex; justify-content: center; gap: 8px; max-width: 100%; }
+    #mm-files-body .mm-item { min-width: 0; }
+    .thumb-btn { position: relative; width: 74px; height: 54px; padding: 0; border: 2px solid transparent; border-radius: 10px; background: rgba(31, 44, 59, 0.93); overflow: hidden; }
+    .thumb-btn:hover { background: var(--raised-2); }
+    .thumb-btn[aria-pressed="true"] { border-color: var(--filament); }
+    .thumb { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .thumb:not([src]) { visibility: hidden; }
+    .model-tools { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; }
+    .map-reset { position: absolute; left: 50%; top: 14px; translate: -50% 0; z-index: 6; }
 
-    /* ---------- Строка команды и подтверждение ---------- */
-    .composer-shell { flex-shrink: 0; width: 100%; max-width: 868px; margin: 0 auto; padding: 8px 24px 20px; }
-    .composer { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 16px; border: 1px solid var(--control); border-radius: 10px; background: var(--sheet); }
-    .composer:focus-within { border-color: var(--mat); box-shadow: 0 0 0 3px var(--mark); }
-    .composer input { flex: 1; border: 0; padding: 8px 0; background: none; outline: none; box-shadow: none; font-size: 16px; }
+    /* ---------- Nova и строка команды ---------- */
+    .composer-shell { position: relative; flex-shrink: 0; width: 100%; max-width: 868px; margin: 0 auto; padding: 8px 24px 22px; }
+    .composer { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 18px; border: 1px solid var(--control); border-radius: 14px; background: var(--base-deep); }
+    .composer:focus-within { border-color: var(--filament); box-shadow: 0 0 0 1px var(--filament); }
+    .composer input { flex: 1; border: 0; padding: 8px 0; background: none; outline: none; font-size: 16px; }
     .composer .btn { width: 44px; height: 44px; padding: 0; }
-    .btn.recording, .btn.recording:disabled { background: var(--mark); border-color: var(--mark); color: var(--ink); opacity: 1; animation: blink 1.1s infinite; }
-    .confirm-wrapper { display: none; flex-shrink: 0; padding: 14px 24px; background: var(--mark); color: var(--ink); }
+    .btn.recording, .btn.recording:disabled { background: var(--filament); color: var(--ink); opacity: 1; animation: blink 1.1s infinite; }
+
+    .console { border-radius: 20px; padding: 10px; background: rgba(31, 44, 59, 0.95); }
+    .core-node { display: flex; align-items: center; gap: 12px; padding: 0 8px 10px 4px; }
+    .core-orb { position: relative; display: grid; place-items: center; width: 60px; height: 60px; flex-shrink: 0; border: 0; border-radius: 50%; background: none; color: var(--filament); }
+    .core-orb svg { width: 44px; height: 44px; transition: transform 0.2s ease; }
+    .core-orb:hover:not(:disabled) { background: var(--raised); }
+    .core-orb:hover:not(:disabled) svg { transform: rotate(45deg); }
+    .core-orb::before, .core-orb::after { content: ""; position: absolute; inset: 4px; border: 2px solid currentColor; border-radius: 50%; opacity: 0; pointer-events: none; }
+    [data-state="busy"] .core-orb svg { animation: starTurn 1.6s ease-in-out infinite; }
+    [data-state="listening"] .core-orb::before { animation: ripple 1.5s ease-out infinite; }
+    [data-state="listening"] .core-orb::after { animation: ripple 1.5s ease-out 0.75s infinite; }
+    [data-state="confirm"] .core-orb { color: var(--text); }
+    [data-state="offline"] .core-orb { color: var(--control); }
+    .core-text { flex: 1; min-width: 0; }
+    #coreStateBadge { font: 600 17px/1.3 var(--display); }
+    .core-last-reply { display: block; width: 100%; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text-2); text-align: left; }
+    .core-last-reply:hover { color: var(--text); }
+    .core-last-reply > span { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+    .confirm-wrapper { display: none; flex-shrink: 0; position: relative; z-index: 7; padding: 14px 24px; background: var(--filament); color: var(--ink); }
     .confirm-wrapper.visible { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px 24px; }
     .confirm-wrapper p { max-width: 640px; overflow-wrap: anywhere; }
+    .confirm-wrapper .btn { background: none; border-color: var(--ink); color: var(--ink); }
+    .confirm-wrapper .btn:hover:not(:disabled) { background: rgba(20, 28, 38, 0.14); }
+    .confirm-wrapper .btn.primary, .confirm-wrapper .btn.primary:hover:not(:disabled) { background: var(--ink); color: #fff; }
+    .confirm-wrapper :focus-visible { outline-color: var(--ink); }
 
     /* ---------- Чат ---------- */
-    .chat-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 24px 20px; display: flex; flex-direction: column; align-items: center; }
-    .welcome-screen { width: 100%; max-width: 620px; margin: auto; }
-    .welcome-screen h2 { font-size: 30px; margin-bottom: 6px; }
-    .examples { margin-top: 18px; border-top: 1px solid var(--rule); }
-    .example { display: block; width: 100%; padding: 13px 10px; border: 0; border-bottom: 1px solid var(--rule); background: none; text-align: left; }
-    .example:hover:not(:disabled) { background: var(--sheet-2); }
-    .chat-container { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 18px; }
-    #messagesList { display: flex; flex-direction: column; gap: 18px; }
+    .chat-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 24px 24px; display: flex; flex-direction: column; align-items: center; }
+    .welcome-screen { width: 100%; max-width: 640px; margin: auto; }
+    .welcome-screen h2 { font-size: 38px; margin-bottom: 8px; }
+    .examples { margin-top: 22px; }
+    .example { display: block; width: 100%; padding: 14px 16px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; }
+    .example:hover:not(:disabled) { background: var(--panel); border-radius: 10px; border-color: transparent; }
+    .chat-container { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 22px; }
+    #messagesList { display: flex; flex-direction: column; gap: 22px; }
     .welcome-screen.hidden, .chat-container.hidden { display: none; }
-    .msg-row { display: flex; gap: 12px; }
+    .msg-row { display: flex; gap: 14px; }
     .msg-row.user { justify-content: flex-end; }
     .msg-row.reminder { justify-content: center; }
-    .nova-avatar { width: 30px; height: 30px; border-radius: 6px; background: var(--mat); color: var(--mark); display: grid; place-items: center; flex-shrink: 0; }
-    .msg-bubble { max-width: 72ch; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .nova-avatar { display: grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; color: var(--filament); }
+    .nova-avatar svg { width: 24px; height: 24px; }
+    .msg-bubble { max-width: 72ch; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
     .md { white-space: normal; }
     .md > * + *, .md li > * + * { margin-top: 8px; }
     .md ul, .md ol { padding-left: 22px; }
     .md li + li, .md li > ul, .md li > ol { margin-top: 4px; }
-    .md li::marker { color: var(--ink-2); }
+    .md li::marker { color: var(--text-2); }
     .md h4 { margin-top: 16px; font-size: 17px; }
     .md > h4:first-child { margin-top: 0; }
-    .md code { padding: 1px 5px; border-radius: 4px; background: var(--sheet-2); font: 0.92em Consolas, monospace; }
-    .md pre { padding: 12px 14px; border-radius: 6px; background: var(--sheet-2); overflow-x: auto; }
+    .md code { padding: 1px 6px; border-radius: 5px; background: var(--raised); font: 0.92em Consolas, monospace; }
+    .md pre { padding: 14px 16px; border-radius: 10px; background: var(--base-deep); overflow-x: auto; }
     .md pre code { padding: 0; background: none; white-space: pre; overflow-wrap: normal; }
     .md .md-table { overflow-x: auto; }
     .md table { width: auto; }
-    .md th, .md td { padding: 6px 14px 6px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; overflow-wrap: normal; }
+    .md th, .md td { padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: normal; }
     .md th:first-child, .md td:first-child { padding-left: 0; }
     .md th:last-child, .md td:last-child { text-align: left; }
-    .msg-row.user .msg-bubble { max-width: 80%; padding: 10px 15px; border-radius: 10px 10px 2px 10px; background: var(--mat); color: #fff; }
-    .msg-row.reminder .msg-bubble { padding: 10px 16px; border-radius: 6px; background: #fdf0c0; }
-    .msg-time { margin-top: 3px; font-size: 13px; color: var(--ink-2); }
-    .msg-row.user .msg-time { color: var(--mat-muted); text-align: right; }
-    .typing-row { display: none; align-items: center; gap: 12px; color: var(--ink-2); }
+    .msg-row.user .msg-bubble { max-width: 80%; padding: 11px 17px; border-radius: 16px 16px 4px 16px; background: var(--raised); }
+    .msg-row.reminder .msg-bubble { padding: 10px 18px; border-radius: 10px; background: var(--filament); color: var(--ink); }
+    .msg-row.reminder .msg-time { color: inherit; }
+    .msg-time { margin-top: 4px; font-size: 13px; color: var(--text-2); }
+    .msg-row.user .msg-time { text-align: right; }
+    .typing-row { display: none; align-items: center; gap: 14px; color: var(--text-2); }
     .typing-row.visible { display: flex; }
     .typing-row:has(#draftReply:not([hidden])) { align-items: flex-start; color: inherit; }
     .typing-row .nova-avatar svg { animation: starTurn 1.6s ease-in-out infinite; }
+    .msg-model { display: block; width: min(460px, 100%); margin-top: 14px; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--panel); text-align: left; }
+    .msg-model:hover { background: var(--raised); }
+    .msg-model img { display: block; width: 100%; aspect-ratio: 16 / 10; }
+    .msg-model span { display: block; padding: 11px 18px; font-weight: 600; }
 
     /* ---------- Проекты ---------- */
-    .projects-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr); border-top: 1px solid var(--rule); }
-    .projects-sidebar { padding: 16px; border-right: 1px solid var(--rule); overflow-y: auto; }
+    .projects-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 8px; }
+    .projects-sidebar { padding: 4px 8px 24px 20px; overflow-y: auto; }
     #projects-list { display: flex; flex-direction: column; gap: 4px; }
-    .project-item { display: block; width: 100%; padding: 11px 13px; border: 0; border-radius: 6px; background: none; text-align: left; overflow-wrap: anywhere; }
-    .project-item:hover { background: var(--sheet-2); }
-    .project-item.active { background: var(--sheet-2); box-shadow: inset 4px 0 0 var(--mark); }
+    .project-item { display: block; width: 100%; padding: 13px 14px; border: 0; border-radius: 12px; background: none; text-align: left; overflow-wrap: anywhere; }
+    .project-item:hover { background: var(--panel); }
+    .project-item.active { background: var(--raised); }
     .project-item strong { display: block; }
-    .project-detail { padding: 22px 28px 32px; overflow-y: auto; }
-    .project-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
-    .project-head h2 { font-size: 24px; overflow-wrap: anywhere; }
-    .project-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; gap: 18px; margin-top: 22px; }
+    .project-item .layers { height: 6px; margin-top: 9px; }
+    .project-detail { padding: 8px 32px 36px 16px; overflow-y: auto; }
+    .project-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+    .project-head h2 { font-size: 34px; line-height: 1.1; overflow-wrap: anywhere; }
+    .project-head p { margin-top: 6px; }
+    .project-detail > .layers { height: 14px; }
+    .project-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; gap: 18px; margin-top: 24px; }
+    .project-models { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+    .model-tile { width: 178px; padding: 0; border: 0; border-radius: 14px; background: var(--panel); overflow: hidden; text-align: left; }
+    .model-tile:hover { background: var(--raised); }
+    .model-tile .thumb { aspect-ratio: 16 / 10; height: auto; }
+    .model-tile span { display: block; padding: 9px 14px 11px; }
     .panel .form-line { margin-top: 16px; }
 
     /* ---------- Инвентарь ---------- */
     table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 9px 12px; border-bottom: 1px solid var(--rule); text-align: left; overflow-wrap: anywhere; }
-    th { font-size: 14px; font-weight: 500; color: var(--ink-2); }
-    th:first-child, td:first-child { padding-left: 20px; }
-    th:last-child, td:last-child { padding-right: 20px; text-align: right; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; }
+    tbody tr:last-child td { border-bottom: 0; }
+    #inv-tbody tr:hover { background: rgba(190, 212, 236, 0.05); }
+    th { font-size: 14px; font-weight: 400; color: var(--text-2); }
+    th:first-child, td:first-child { padding-left: 22px; }
+    th:last-child, td:last-child { padding-right: 14px; text-align: right; }
     .qty { display: inline-flex; align-items: center; gap: 6px; }
-    .qty output { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+    .qty output { min-width: 42px; text-align: center; font: 600 19px var(--display); }
 
     /* ---------- 3D-модели ---------- */
-    .cad-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 372px; border-top: 1px solid var(--rule); }
-    .viewer-pane { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--mat); }
-    .viewer-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; padding: 10px 16px; background: var(--sheet); border-bottom: 1px solid var(--rule); }
-    #three-canvas-wrap { flex: 1; min-height: 240px; overflow: hidden; }
+    .cad-layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 372px; }
+    .viewer-pane { position: relative; min-width: 0; min-height: 0; }
+    #three-canvas-wrap { position: absolute; inset: 0; overflow: hidden; }
     #three-canvas-wrap canvas { display: block; }
-    .viewer-hint { position: absolute; left: 14px; bottom: 12px; max-width: calc(100% - 28px); padding: 5px 11px; border-radius: 5px; background: var(--mat-deep); color: var(--mat-text); font-size: 14px; pointer-events: none; }
-    .cad-side { overflow-y: auto; padding: 18px 20px 28px; background: var(--paper); border-left: 1px solid var(--rule); }
+    .viewer-toolbar { position: absolute; z-index: 1; inset: 0 0 auto; display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 24px 24px 0 32px; pointer-events: none; }
+    .viewer-toolbar .row { flex-wrap: wrap; pointer-events: auto; }
+    #viewer-status { flex-basis: 100%; font: 600 26px/1.25 var(--display); }
+    .viewer-foot { position: absolute; z-index: 1; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 0 24px 18px 32px; color: var(--text-2); font-size: 14px; pointer-events: none; }
+    .viewer-foot .swatches { pointer-events: auto; }
+    .cad-side { overflow-y: auto; padding: 24px 24px 32px; background: var(--panel); }
+    .cad-side h1 { margin-bottom: 20px; }
     .cad-side h2 { margin-bottom: 14px; }
-    .cad-side section + section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--rule); }
+    .cad-side section + section { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .section-head h2 { margin: 0; font-size: 18px; }
     .cad-actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; margin-top: 16px; }
-    .cad-notes { margin: 12px 0 0; padding-left: 18px; font-size: 14px; color: var(--ink-2); }
+    .cad-notes { margin: 14px 0 0; padding-left: 18px; font-size: 14px; color: var(--text-2); }
     .cad-notes li + li { margin-top: 4px; }
     #cad-part-fields { display: contents; }
-    .msg-model { display: block; width: min(320px, 100%); margin-top: 10px; padding: 0; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--sheet-2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-    .msg-model img { display: block; width: 100%; aspect-ratio: 16 / 10; background: #0f3f3d; }
-    .msg-model span { display: block; padding: 8px 12px; }
-    .model-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 0; border-radius: 6px; }
-    .model-row.active { background: var(--sheet-2); box-shadow: inset 4px 0 0 var(--mark); }
-    .model-info { flex: 1; min-width: 0; padding: 6px 4px 6px 12px; border: 0; border-radius: 6px; background: none; text-align: left; }
-    .model-info:hover { background: var(--sheet-2); }
+    .model-row { display: flex; align-items: center; gap: 8px; margin-inline: -8px; padding: 6px 8px; border-radius: 12px; }
+    .model-row:hover { background: rgba(190, 212, 236, 0.06); }
+    .model-row.active { background: var(--raised); }
+    .model-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; border-radius: 8px; background: none; text-align: left; }
+    .model-info .thumb { width: 72px; height: 52px; border-radius: 8px; flex-shrink: 0; }
+    .model-info .thumb:not([src]) { visibility: visible; background: var(--raised); }
     .model-name { font-weight: 600; }
 
     /* ---------- Цены ---------- */
-    .prices-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: 20px; max-width: 1240px; }
-    .prices-form { display: grid; grid-template-columns: 1.4fr 1fr auto; align-items: end; gap: 12px; }
-    #analog-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+    .prices-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; gap: 20px; max-width: 1320px; }
+    .prices-form { display: grid; grid-template-columns: 1.4fr 1fr auto; align-items: end; gap: 14px 12px; }
+    #analog-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
     #analog-results > .wide { grid-column: 1 / -1; }
-    .offer-card { display: flex; flex-direction: column; gap: 7px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 8px; background: var(--sheet); text-decoration: none; overflow-wrap: anywhere; }
-    .offer-card:hover { border-color: var(--ink); }
-    .offer-card.best { border: 2px solid var(--mat); }
-    .offer-price { font: 600 24px/1.1 var(--display); }
+    .offer-card { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border: 2px solid transparent; border-radius: 14px; background: var(--panel); text-decoration: none; overflow-wrap: anywhere; }
+    .offer-card:hover { background: var(--raised); }
+    .offer-card.best { border-color: var(--filament); }
+    .offer-price { font: 600 29px/1.1 var(--display); }
     .offer-meta { margin-top: auto; }
     .store-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    #analog-saved-list { display: flex; flex-direction: column; gap: 16px; font-size: 14px; overflow-wrap: anywhere; }
+    .store-links:empty { display: none; }
+    #analog-saved-list { display: flex; flex-direction: column; gap: 16px; font-size: 14px; color: var(--text-2); overflow-wrap: anywhere; }
+    #analog-saved-list strong { color: var(--text); }
     #analog-saved-list div > div { margin-top: 4px; }
 
     /* ---------- Панели поверх ---------- */
-    .drawer { position: fixed; inset: 0 0 0 auto; z-index: 40; width: 420px; max-width: 100vw; display: flex; flex-direction: column; background: var(--paper); border-left: 1px solid var(--rule); box-shadow: -14px 0 40px rgba(4, 22, 21, 0.28); transform: translateX(100%); visibility: hidden; transition: transform 0.2s ease, visibility 0.2s; }
+    .drawer { position: fixed; inset: 0 0 0 auto; z-index: 40; width: 420px; max-width: 100vw; display: flex; flex-direction: column; background: var(--base); border-left: 1px solid var(--line); box-shadow: -18px 0 50px rgba(8, 14, 22, 0.5); transform: translateX(100%); visibility: hidden; transition: transform 0.22s ease, visibility 0.22s; }
     .drawer.open { transform: none; visibility: visible; }
-    .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 20px 12px; }
-    .drawer-body { flex: 1; overflow-y: auto; padding: 4px 20px 28px; display: flex; flex-direction: column; gap: 14px; }
-    .drawer-body .panel { padding: 14px 16px; }
+    .drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 24px 22px 14px; }
+    .drawer-head h2 { font-size: 26px; }
+    .drawer-body { flex: 1; overflow-y: auto; padding: 4px 22px 28px; display: flex; flex-direction: column; gap: 12px; }
+    .drawer-body .panel { padding: 15px 18px; }
     .note-text { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .drawer pre { white-space: pre-wrap; font: inherit; line-height: 1.9; }
 
-    .settings-popover { position: fixed; left: 236px; bottom: 16px; z-index: 45; width: 300px; padding: 18px; display: none; flex-direction: column; gap: 14px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; box-shadow: 0 12px 36px rgba(4, 22, 21, 0.3); }
+    .settings-popover { position: fixed; left: 232px; bottom: 16px; z-index: 45; width: 310px; padding: 20px; display: none; flex-direction: column; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 44px rgba(8, 14, 22, 0.55); }
     .settings-popover.open { display: flex; }
 
+    .palette { width: min(640px, calc(100vw - 32px)); max-height: 66vh; margin: 12vh auto auto; padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--text); box-shadow: 0 24px 70px rgba(8, 14, 22, 0.65); overflow: hidden; }
+    .palette[open] { display: flex; flex-direction: column; }
+    .palette::backdrop { background: rgba(12, 18, 27, 0.62); }
+    .palette input { flex-shrink: 0; min-height: 62px; padding: 0 22px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; font-size: 19px; outline: none; }
+    .palette-list { overflow-y: auto; padding: 8px; }
+    .palette-item { display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 6px 14px; border-radius: 10px; cursor: pointer; }
+    .palette-item[aria-selected="true"] { background: var(--raised-2); }
+    .palette-item .small { margin-left: auto; flex-shrink: 0; }
+
     .toast-bar { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 32px); pointer-events: none; }
-    .toast { padding: 11px 17px; border-radius: 6px; background: var(--ink); color: #fff; box-shadow: 0 6px 20px rgba(4, 22, 21, 0.35); overflow-wrap: anywhere; }
-    .toast.ok { border-left: 5px solid var(--mark); }
-    .toast.error { background: var(--danger); }
+    .toast { padding: 12px 18px; border-radius: 10px; background: var(--text); color: var(--ink); font-weight: 600; box-shadow: 0 8px 26px rgba(8, 14, 22, 0.5); overflow-wrap: anywhere; }
+    .toast.error { background: #ffb4aa; }
 
     @keyframes blink { 50% { opacity: 0.45; } }
-    @keyframes starTurn { 50% { transform: rotate(45deg) scale(0.85); } }
-    @keyframes linkFlow { to { stroke-dashoffset: -17; } }
+    @keyframes starTurn { 50% { transform: rotate(45deg) scale(0.82); } }
+    @keyframes ripple { from { opacity: 0.9; transform: scale(0.7); } to { opacity: 0; transform: scale(1.35); } }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
 
-    /* ---------- Узкие окна ---------- */
-    @media (max-width: 1240px) {
-      .map-stage { gap: 18px 30px; padding-inline: 24px; }
+    /* ---------- Низкие и узкие окна ---------- */
+    @media (max-height: 760px) and (min-width: 761px) {
+      .sidebar { padding-top: 14px; gap: 0; }
+      .brand { padding-bottom: 12px; }
+      .find-btn, .project-pick { margin-bottom: 8px; padding-bottom: 6px; }
+      .nav-btn { min-height: 34px; padding-block: 5px; }
+      .nav-gap { margin-block: 6px; }
+      .status { padding-block: 4px; }
+      .map-stage { padding-top: 18px; }
+    }
+    @media (max-width: 1280px) {
+      .map-stage { grid-template-columns: 282px minmax(0, 1fr) 282px; padding-inline: 20px; gap: 12px; }
+      .next-title { font-size: 32px; }
       .prices-layout { grid-template-columns: 1fr; }
+      .cad-layout { grid-template-columns: minmax(0, 1fr) 340px; }
     }
     @media (max-width: 1100px) {
-      .app-shell { grid-template-columns: 190px minmax(0, 1fr); }
-      .settings-popover { left: 202px; }
+      .app-shell { grid-template-columns: 196px minmax(0, 1fr); }
+      .settings-popover { left: 208px; }
+      .find-btn kbd { display: none; }
+      /* Сцена становится верхней частью страницы, карточки идут под ней */
+      #holo-canvas { height: 500px; inset: 0 0 auto; }
       .map-stage { grid-template-columns: 1fr 1fr; }
-      .map-col { justify-content: flex-start; }
-      .map-col.center { grid-column: 1 / -1; order: -1; min-height: 0; align-self: auto; }
-      #map-links { display: none; }
-      .cad-layout { grid-template-columns: minmax(0, 1fr) 330px; }
+      .map-col.center { position: relative; grid-column: 1 / -1; order: -1; height: 466px; pointer-events: none; }
+      .map-viewport { position: relative; pointer-events: auto; }
+      .cad-layout { grid-template-columns: minmax(0, 1fr) 320px; }
       .projects-layout { grid-template-columns: 230px minmax(0, 1fr); }
     }
     @media (max-width: 760px) {
@@ -405,24 +426,30 @@
       .sidebar { flex-direction: row; align-items: center; overflow-x: auto; padding: 8px; }
       .sidebar nav { display: flex; flex-shrink: 0; }
       .brand { padding: 0 6px; }
-      .brand span, .nav-gap, .project-pick label { display: none; }
+      .brand span, .nav-gap, .project-pick label, .find-btn span { display: none; }
+      .find-btn { width: 40px; flex-shrink: 0; margin: 0; justify-content: center; }
       .project-pick { padding: 0; flex-shrink: 0; width: 140px; }
       .nav-btn { width: auto; flex-shrink: 0; white-space: nowrap; }
       .nav-btn:not(.active) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
       .nav-bottom { display: flex; margin: 0; padding: 0; }
       .status { white-space: nowrap; }
-      .map-col.center { min-height: 0; }
       .settings-popover { left: 16px; right: 16px; width: auto; }
-      .screen-header { padding: 16px 16px 12px; }
+      .screen-header { padding: 18px 16px 12px; }
       .screen-body { padding-inline: 16px; }
-      .map-stage { grid-template-columns: minmax(0, 1fr); padding: 26px 16px 16px; }
+      #holo-canvas { height: 470px; }
+      .map-stage { grid-template-columns: minmax(0, 1fr); padding: 20px 16px 10px; }
+      .map-col.center { height: 440px; }
       .projects-layout, .cad-layout { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
-      .projects-sidebar { border-right: 0; border-bottom: 1px solid var(--rule); overflow: visible; }
+      .projects-sidebar { padding: 0 16px; overflow: visible; }
       .project-detail, .cad-side { overflow: visible; }
-      .project-detail { padding: 18px 16px; }
+      .project-detail { padding: 16px; }
+      .project-head h2 { font-size: 27px; }
+      #screen-inventory table { min-width: 620px; }
       .project-cols { grid-template-columns: minmax(0, 1fr); }
-      .viewer-pane { height: 60vh; }
-      .prices-form { grid-template-columns: 1fr; }
+      .viewer-pane { height: 62vh; }
+      .viewer-toolbar { padding: 16px 16px 0; }
+      .viewer-foot { padding: 0 16px 12px; }
+      .prices-form { grid-template-columns: minmax(0, 1fr); }
       .composer-shell { padding: 8px 12px 12px; }
     }
   </style>
@@ -435,6 +462,10 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.8C12.9 7.8 16.2 11.1 22.2 12C16.2 12.9 12.9 16.2 12 22.2C11.1 16.2 7.8 12.9 1.8 12C7.8 11.1 11.1 7.8 12 1.8Z"/></svg>
         <span id="assistantName">Nova</span>
       </div>
+
+      <button class="find-btn" onclick="openPalette()" title="Найти или спросить (Ctrl+K)" aria-label="Найти или спросить">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>Найти</span><kbd>Ctrl K</kbd>
+      </button>
 
       <div class="project-pick">
         <label for="projectSelect">Текущий проект</label>
@@ -485,59 +516,54 @@
     </aside>
 
     <main class="workspace">
-      <!-- ГЛАВНАЯ: КАРТА ПРОЕКТА -->
-      <section id="screen-overview" class="screen active mat-surface" aria-label="Главная">
+      <!-- ГЛАВНАЯ: СТОЛ ПРИНТЕРА -->
+      <section id="screen-overview" class="screen active stage-light" aria-label="Главная">
         <div class="map-viewport">
           <div class="map-stage" id="mapStage">
-            <svg id="map-links" aria-hidden="true"></svg>
+            <canvas id="holo-canvas" aria-hidden="true"></canvas>
 
             <div class="map-col">
-              <article class="mm-node" id="node-files">
-                <div class="mm-head"><h3>3D-модели</h3><button class="btn quiet sm" onclick="openHoloInCad()">Открыть</button></div>
-                <div class="holo"><canvas id="holo-canvas"></canvas><div class="visually-hidden" id="mm-holo-label"></div></div>
-                <div class="mm-body" id="mm-files-body"></div>
-              </article>
-              <article class="mm-node" id="node-notes">
-                <div class="mm-head"><h3>Идеи и заметки</h3><button class="btn quiet sm" onclick="openDrawer('notes')">Все</button></div>
-                <div class="mm-body" id="mm-notes-body"></div>
-              </article>
-            </div>
-
-            <div class="map-col center">
               <article class="mm-node" id="node-next">
                 <div class="mm-head"><h3>Следующий шаг</h3></div>
                 <div class="mm-body" id="mm-next-body"></div>
               </article>
-
-              <div class="core-node" id="node-core">
-                <button class="core-orb" id="coreOrb" onclick="startVoice()" aria-label="Сказать голосом" title="Нажми и говори">
-                  <canvas id="supernova-canvas" width="336" height="336"></canvas>
-                </button>
-                <div id="coreStateBadge">Подключение…</div>
-                <button class="core-last-reply" onclick="switchScreen('chat')" title="Открыть чат"><span id="coreLastReply"></span></button>
-              </div>
-
-              <article class="mm-node" id="node-analogs">
-                <div class="mm-head"><h3>Цены на детали</h3><button class="btn quiet sm" onclick="switchScreen('prices')">Все предложения</button></div>
-                <div class="mm-body" id="mm-analogs-body"></div>
-              </article>
-            </div>
-
-            <div class="map-col">
               <article class="mm-node" id="node-project">
                 <div class="mm-head"><h3>Проект</h3><button class="btn quiet sm" onclick="switchScreen('projects')">Открыть</button></div>
                 <div class="mm-body">
                   <div id="mm-brief-body"></div>
-                  <div id="mm-plan-body" class="stack" style="gap:7px;"></div>
+                  <div id="mm-plan-body" class="stack" style="gap:8px;"></div>
                 </div>
-              </article>
-              <article class="mm-node" id="node-parts">
-                <div class="mm-head"><h3>Детали проекта</h3><button class="btn quiet sm" onclick="switchScreen('inventory')">Инвентарь</button></div>
-                <div class="mm-body" id="mm-parts-body"></div>
               </article>
               <article class="mm-node" id="node-telemetry">
                 <div class="mm-head"><h3>Напоминания</h3><button class="btn quiet sm" onclick="openDrawer('reminders')">Добавить</button></div>
                 <div class="mm-body" id="mm-telemetry-body"></div>
+              </article>
+            </div>
+
+            <div class="map-col center">
+              <div class="model-dock" id="node-files">
+                <div id="mm-holo-label" class="clip"></div>
+                <div id="mm-model-note" class="small muted"></div>
+                <div id="mm-files-body"></div>
+                <div class="model-tools">
+                  <button class="btn sm" onclick="openHoloInCad()">Рассмотреть</button>
+                  <button class="btn sm" id="holoBambuBtn" onclick="openHoloInBambu()">Открыть в Bambu Studio</button>
+                  <div class="swatches" role="group" aria-label="Цвет пластика"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="map-col">
+              <article class="mm-node" id="node-parts">
+                <div class="mm-head"><h3>Детали проекта</h3><button class="btn quiet sm" onclick="switchScreen('inventory')">Инвентарь</button></div>
+                <div class="mm-body">
+                  <div id="mm-parts-body" class="stack" style="gap:6px;"></div>
+                  <div id="mm-analogs-body" class="price-find"></div>
+                </div>
+              </article>
+              <article class="mm-node" id="node-notes">
+                <div class="mm-head"><h3>Идеи и заметки</h3><button class="btn quiet sm" onclick="openDrawer('notes')">Все</button></div>
+                <div class="mm-body" id="mm-notes-body"></div>
               </article>
             </div>
           </div>
@@ -545,10 +571,21 @@
         <button class="btn sm map-reset" id="mapReset" onclick="resetMapLayout()" hidden>Вернуть карточки на место</button>
 
         <div class="composer-shell">
-          <div class="composer">
-            <input id="hudChatInput" type="text" aria-label="Команда для Nova" placeholder="Что сделать? Например: напомни через 20 минут проверить печать" autocomplete="off" />
+          <div class="console">
+            <div class="core-node" id="node-core">
+              <button class="core-orb" id="coreOrb" onclick="startVoice()" aria-label="Сказать голосом" title="Нажми и говори">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.2C12.9 7.6 16.4 11.1 22.8 12C16.4 12.9 12.9 16.4 12 22.8C11.1 16.4 7.6 12.9 1.2 12C7.6 11.1 11.1 7.6 12 1.2Z"/></svg>
+              </button>
+              <div class="core-text">
+                <div id="coreStateBadge">Подключение…</div>
+                <button class="core-last-reply" onclick="switchScreen('chat')" title="Открыть чат"><span id="coreLastReply"></span></button>
+              </div>
+            </div>
+            <div class="composer">
+              <input id="hudChatInput" type="text" aria-label="Команда для Nova" placeholder="Что сделать? Например: напомни через 20 минут проверить печать" autocomplete="off" />
             <button class="btn quiet mic-btn" title="Сказать голосом" aria-label="Сказать голосом" onclick="startVoice()"><svg class="icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
             <button class="btn primary send-btn" title="Отправить" aria-label="Отправить" onclick="sendText('hud')"><svg class="icon" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+            </div>
           </div>
         </div>
       </section>
@@ -647,25 +684,26 @@
 
       <!-- 3D-МОДЕЛИ -->
       <section id="screen-cad" class="screen">
-        <header class="screen-header">
-          <h1>3D-модели</h1>
-          <button class="btn" onclick="openActiveFolder()">Открыть папку моделей</button>
-        </header>
         <div class="cad-layout">
-          <div class="viewer-pane">
+          <div class="viewer-pane stage-light">
+            <div id="three-canvas-wrap"></div>
             <div class="viewer-toolbar">
               <strong class="grow clip" id="viewer-status">Модель не выбрана</strong>
-              <div class="row" style="flex-wrap:wrap;">
+              <div class="row">
+                <button class="btn sm" id="dimsBtn" aria-pressed="true" onclick="viewerToggleDims()">Скрыть размеры</button>
                 <button class="btn sm" id="wireBtn" aria-pressed="false" onclick="viewerToggleWireframe()">Каркас</button>
                 <button class="btn sm" onclick="viewerResetCamera()">Показать целиком</button>
                 <button id="btn-open-bambu-current" class="btn primary sm" onclick="openCurrentInBambu()" title="Сначала сохрани модель или выбери сохранённую" disabled>Открыть в Bambu Studio</button>
               </div>
             </div>
-            <div id="three-canvas-wrap"></div>
-            <div class="viewer-hint" id="viewer-hint">Левая кнопка мыши вращает, колесо приближает</div>
+            <div class="viewer-foot">
+              <span id="viewer-hint">Левая кнопка мыши вращает, колесо приближает</span>
+              <div class="swatches" role="group" aria-label="Цвет пластика"></div>
+            </div>
           </div>
 
           <div class="cad-side">
+            <h1>3D-модели</h1>
             <section>
               <h2>Собрать модель</h2>
               <div class="form-grid">
@@ -694,7 +732,7 @@
               </div>
             </section>
             <section>
-              <h2>Сохранённые модели</h2>
+              <div class="section-head"><h2>Сохранённые модели</h2><button class="btn quiet sm" onclick="openActiveFolder()" title="Открыть папку моделей">Папка</button></div>
               <div id="models-list"></div>
             </section>
           </div>
@@ -715,6 +753,7 @@
                 <div class="field"><label for="analog-sort">Сначала показать</label><select id="analog-sort" onchange="renderAnalogsFromCache()"><option value="price">Дешёвые</option><option value="delivery">С быстрой доставкой</option></select></div>
                 <button class="btn" type="button" onclick="findAnalogs()" title="Открыть поиск в других магазинах">Другие магазины</button>
               </form>
+              <div id="analog-missing" class="store-links"></div>
               <div id="analog-links" class="store-links"></div>
               <div id="analog-results"><p class="empty wide">Введи название детали. Nova найдёт предложения на Kaspi и покажет самое дешёвое и самое быстрое.</p></div>
             </div>
@@ -766,9 +805,15 @@
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
 
+  <!-- БЫСТРЫЙ ПОИСК -->
+  <dialog id="palette" class="palette" aria-label="Быстрый поиск">
+    <input id="paletteInput" type="text" role="combobox" aria-expanded="true" aria-controls="paletteList" aria-label="Найти или спросить" placeholder="Раздел, проект, модель, деталь или вопрос" autocomplete="off" />
+    <div id="paletteList" class="palette-list" role="listbox"></div>
+  </dialog>
+
   <div id="toast-bar" class="toast-bar" role="status"></div>
 
-  <!-- THREE.JS: ПРОСМОТР, ПРЕДПРОСМОТР, ГОЛОГРАММА -->
+  <!-- THREE.JS: ПРОСМОТР МОДЕЛЕЙ, КАРТИНКИ И ПЕЧАТЬ НА ГЛАВНОЙ -->
   <script type="module">
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -777,33 +822,95 @@
     import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 
     const container = document.getElementById('three-canvas-wrap');
+    const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const filament = new THREE.Color();
+    const readFilament = () => filament.set(getComputedStyle(document.documentElement).getPropertyValue('--filament').trim());
+    readFilament();
+
+    // Стол принтера со светом: один и тот же на главной, в просмотре и на картинках
+    function makeStage(target) {
+      const key = new THREE.DirectionalLight(0xfff4e6, 3.1);
+      key.castShadow = true;
+      key.shadow.mapSize.set(2048, 2048);
+      key.shadow.radius = 5;
+      const rim = new THREE.DirectionalLight(0x9cc4ff, 1.7);
+      target.add(new THREE.HemisphereLight(0xe4eeff, 0x46586e, 1.5), key, rim);
+      const bed = new THREE.Group();
+      target.add(bed);
+      let side = 0;
+
+      function buildBed() {
+        bed.children.forEach((o) => { o.geometry.dispose(); o.material.dispose(); });
+        bed.clear();
+        const r = side / 2, c = side * 0.05, tab = side * 0.14, deep = side * 0.055;
+        const shape = new THREE.Shape();
+        shape.moveTo(-r + c, r);
+        shape.lineTo(r - c, r).quadraticCurveTo(r, r, r, r - c);
+        shape.lineTo(r, -r + c).quadraticCurveTo(r, -r, r - c, -r);
+        // Язычок спереди, за который снимают лист
+        shape.lineTo(tab + deep, -r).lineTo(tab, -r - deep).lineTo(-tab, -r - deep).lineTo(-tab - deep, -r);
+        shape.lineTo(-r + c, -r).quadraticCurveTo(-r, -r, -r, -r + c);
+        shape.lineTo(-r, r - c).quadraticCurveTo(-r, r, -r + c, r);
+        const thick = side * 0.014;
+        const plateGeo = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false, curveSegments: 10 });
+        plateGeo.rotateX(-Math.PI / 2).translate(0, -thick - side * 0.0004, 0);
+        const plate = new THREE.Mesh(plateGeo, new THREE.MeshStandardMaterial({ color: 0x35455a, roughness: 0.72, metalness: 0.25 }));
+        plate.receiveShadow = true;
+        plate.userData.stage = true;
+
+        // Клетка 10 мм, у больших моделей 50 мм
+        const cell = side > 320 ? 50 : 10;
+        const lines = [];
+        for (let v = -Math.floor((r - 1) / cell) * cell; v < r; v += cell) {
+          lines.push(v, 0, -r, v, 0, r, -r, 0, v, r, 0, v);
+        }
+        const gridGeo = new THREE.BufferGeometry();
+        gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
+        const grid = new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: 0xa9c4e2, transparent: true, opacity: 0.17 }));
+        grid.position.y = side * 0.0006;
+        bed.add(plate, grid);
+      }
+
+      return function fit({ x, y, z }) {
+        const want = Math.max(60, Math.ceil((Math.max(x, z) * 1.5) / 20) * 20);
+        if (want !== side) {
+          side = want;
+          buildBed();
+        }
+        const r = Math.max(side * 0.75, y * 1.3);
+        key.position.set(-r * 1.15, r * 1.7, r * 0.75);
+        rim.position.set(r, r * 0.8, -r * 1.2);
+        Object.assign(key.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: r * 0.1, far: r * 5 });
+        key.shadow.camera.updateProjectionMatrix();
+        key.shadow.normalBias = r * 0.004;
+      };
+    }
+
+    function withShadows(r) {
+      r.shadowMap.enabled = true;
+      r.shadowMap.type = THREE.PCFSoftShadowMap;
+      r.shadowMap.autoUpdate = false;
+      r.shadowMap.needsUpdate = true;
+      return r;
+    }
+
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0f3f3d);
-
-    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
-    camera.position.set(110, 90, 110);
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 9000);
+    const renderer = withShadows(new THREE.WebGLRenderer({ antialias: true, alpha: true }));
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
+    const fitStage = makeStage(scene);
 
-    scene.add(new THREE.AmbientLight(0xe3efea, 1.1));
-    const dir1 = new THREE.DirectionalLight(0xffffff, 2.2);
-    dir1.position.set(120, 200, 100);
-    scene.add(dir1);
-
-    const dir2 = new THREE.DirectionalLight(0x9fd8c8, 0.9);
-    dir2.position.set(-120, -60, -110);
-    scene.add(dir2);
-
-    // Клетка 10 мм; чуть ниже нуля, чтобы не мерцала на дне модели
-    const grid = new THREE.GridHelper(260, 26, 0xf4c430, 0x2f6661);
-    grid.position.y = -0.1;
-    scene.add(grid);
+    // Сцена рисуется, только когда в ней что-то поменялось: видеокарта нужна языковой модели
+    let redraw = true;
+    function touchScene() {
+      redraw = true;
+      renderer.shadowMap.needsUpdate = true;
+    }
 
     let currentObject = null;
     let wireframeMode = false;
@@ -815,12 +922,79 @@
     const stlExporter = new STLExporter();
 
     function makeStandardMat() {
-      return new THREE.MeshStandardMaterial({
-        color: 0xf1f4ee,
-        metalness: 0.05,
-        roughness: 0.6,
-        wireframe: wireframeMode,
+      return new THREE.MeshStandardMaterial({ color: filament, metalness: 0, roughness: 0.55, wireframe: wireframeMode });
+    }
+
+    // Рёбра чуть темнее пластика: форма читается и там, где свет ровный
+    function addEdges(root) {
+      root.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = o.receiveShadow = true;
+        if (o.geometry.attributes.position.count > 240000) return;
+        o.userData.edges = new THREE.LineSegments(
+          new THREE.EdgesGeometry(o.geometry, 28),
+          new THREE.LineBasicMaterial({ color: 0x17212e, transparent: true, opacity: 0.42 })
+        );
       });
+      root.traverse((o) => { if (o.isMesh && o.userData.edges) { o.add(o.userData.edges); delete o.userData.edges; } });
+    }
+
+    /* Размерные линии, как на чертеже */
+    const dims = new THREE.Group();
+    scene.add(dims);
+
+    function dimLabel(text, scale) {
+      const c = document.createElement('canvas');
+      const g = c.getContext('2d');
+      const font = '600 52px Bahnschrift, "Segoe UI", sans-serif';
+      g.font = font;
+      c.width = Math.ceil(g.measureText(text).width) + 36;
+      c.height = 76;
+      g.font = font;
+      g.fillStyle = '#17212e';
+      g.beginPath();
+      g.roundRect(0, 0, c.width, c.height, 18);
+      g.fill();
+      g.fillStyle = '#f0f4f8';
+      g.textBaseline = 'middle';
+      g.fillText(text, 18, 41);
+      const map = new THREE.CanvasTexture(c);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false }));
+      sprite.scale.set((scale * c.width) / c.height, scale, 1);
+      sprite.renderOrder = 10;
+      return sprite;
+    }
+
+    function drawDims() {
+      dims.children.forEach((o) => { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); });
+      dims.clear();
+      if (!currentObject) return;
+      const { min, max } = new THREE.Box3().setFromObject(currentObject);
+      const big = Math.max(max.x - min.x, max.y - min.y, max.z - min.z);
+      const gap = big * 0.1, tick = big * 0.025, y = big * 0.004;
+      const pts = [];
+      const line = (a, b, t, text) => {
+        pts.push(...a, ...b);
+        for (const p of [a, b]) pts.push(p[0] - t[0], p[1] - t[1], p[2] - t[2], p[0] + t[0], p[1] + t[1], p[2] + t[2]);
+        const label = dimLabel(text, big * 0.052);
+        label.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+        dims.add(label);
+      };
+      const mm = (v) => `${Number(v.toFixed(1)).toLocaleString('ru-RU')} мм`;
+      const fx = max.x + gap, fz = max.z + gap;
+      line([min.x, y, fz], [max.x, y, fz], [0, 0, tick], mm(max.x - min.x));
+      line([fx, y, min.z], [fx, y, max.z], [tick, 0, 0], mm(max.z - min.z));
+      line([min.x - gap * 0.6, 0, fz], [min.x - gap * 0.6, max.y - min.y, fz], [tick, 0, 0], mm(max.y - min.y));
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      dims.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xf0f4f8, transparent: true, opacity: 0.75 })));
+    }
+
+    function toggleDims() {
+      dims.visible = !dims.visible;
+      touchScene();
+      return dims.visible;
     }
 
     // Те же тела, что _enclosure_solid и _bracket_solid в server.py (ось Z вверх)
@@ -914,6 +1088,7 @@
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      redraw = true;
     }
 
     function updateHintFromObject(obj) {
@@ -926,19 +1101,27 @@
       return { box, size };
     }
 
+    // Стол, тени и размеры подстраиваются под то, что сейчас на экране
+    function settle(obj) {
+      fitStage(updateHintFromObject(obj).size);
+      drawDims();
+      touchScene();
+    }
+
     function fitCamera(obj) {
       const { box, size } = updateHintFromObject(obj);
       const center = box.getCenter(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z, 10);
-
       obj.position.x -= center.x;
       obj.position.z -= center.z;
       obj.position.y -= box.min.y;
 
-      const dist = maxDim * 1.9;
-      camera.position.set(dist, dist * 0.85, dist);
-      controls.target.set(0, size.y * 0.4, 0);
+      const half = THREE.MathUtils.degToRad(camera.fov / 2);
+      const narrow = Math.min(half, Math.atan(Math.tan(half) * camera.aspect));
+      const dist = (Math.max(size.length() / 2, 6) * 1.5) / Math.sin(narrow);
+      controls.target.set(0, size.y * 0.42, 0);
+      camera.position.set(0.62, 0.56, 0.82).normalize().multiplyScalar(dist).add(controls.target);
       controls.update();
+      settle(obj);
     }
 
     function clearCurrent() {
@@ -952,6 +1135,8 @@
         }
       });
       currentObject = null;
+      drawDims();
+      touchScene();
     }
 
     function updateParametricPreview(params, forceFit = false) {
@@ -960,13 +1145,11 @@
       loadToken++;
       clearCurrent();
       const group = buildParametricGroup(params, makeStandardMat());
+      addEdges(group);
       currentObject = group;
       scene.add(group);
-      if (shouldFit) {
-        fitCamera(group);
-      } else {
-        updateHintFromObject(group);
-      }
+      if (shouldFit) fitCamera(group);
+      else settle(group);
     }
 
     function previewStl(buffer, shape) {
@@ -977,36 +1160,51 @@
       const geometry = stlLoader.parse(buffer);
       geometry.rotateX(-Math.PI / 2);
       currentObject = new THREE.Mesh(geometry, makeStandardMat());
+      addEdges(currentObject);
       scene.add(currentObject);
       if (shouldFit) fitCamera(currentObject);
-      else updateHintFromObject(currentObject);
+      else settle(currentObject);
     }
 
-    // Картинка модели для чата: отдельная сцена, чтобы не трогать открытую модель
-    async function thumbnail(url, width = 640, height = 400) {
+    // Картинки моделей: одна скрытая сцена на все, снимаем по очереди
+    let photo = null;
+    let photoQueue = Promise.resolve();
+
+    function thumbnail(url) {
+      const shot = photoQueue.then(() => takePhoto(url));
+      photoQueue = shot.catch(() => {});
+      return shot;
+    }
+
+    async function takePhoto(url, width = 640, height = 400) {
       const geometry = await stlLoader.loadAsync(url);
+      if (!photo) {
+        const set = new THREE.Scene();
+        set.background = new THREE.Color(0x2b3c50);
+        const r = withShadows(new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }));
+        r.setSize(width, height, false);
+        photo = { set, r, fit: makeStage(set), eye: new THREE.PerspectiveCamera(30, width / height, 0.5, 9000) };
+      }
       geometry.rotateX(-Math.PI / 2);
-      geometry.computeBoundingSphere();
-      const { center, radius } = geometry.boundingSphere;
-      const shot = new THREE.Scene();
-      shot.background = new THREE.Color(0x0f3f3d);
-      shot.add(new THREE.AmbientLight(0xe3efea, 1.1));
-      const sun = new THREE.DirectionalLight(0xffffff, 2.4);
-      sun.position.set(1, 2, 0.6);
-      shot.add(sun);
-      const material = new THREE.MeshStandardMaterial({ color: 0xf1f4ee, roughness: 0.6, flatShading: true });
-      shot.add(new THREE.Mesh(geometry, material));
-      const eye = new THREE.PerspectiveCamera(35, width / height, radius / 50, radius * 20);
-      eye.position.copy(center).add(new THREE.Vector3(0.6, 0.55, 0.6).normalize().multiplyScalar(radius * 3.4));
-      eye.lookAt(center);
-      const camera3 = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-      camera3.setSize(width, height, false);
-      camera3.render(shot, eye);
-      const picture = camera3.domElement.toDataURL('image/png');
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox;
+      geometry.translate(-(min.x + max.x) / 2, -min.y, -(min.z + max.z) / 2);
+      const size = max.clone().sub(min);
+      photo.fit(size);
+      const material = new THREE.MeshStandardMaterial({ color: filament, roughness: 0.55 });
+      const mesh = new THREE.Mesh(geometry, material);
+      addEdges(mesh);
+      photo.set.add(mesh);
+      const aim = new THREE.Vector3(0, size.y * 0.45, 0);
+      photo.eye.position.set(0.62, 0.6, 0.82).normalize().multiplyScalar(Math.max(size.length() / 2, 4) * 4.3).add(aim);
+      photo.eye.lookAt(aim);
+      photo.r.shadowMap.needsUpdate = true;
+      photo.r.render(photo.set, photo.eye);
+      const picture = photo.r.domElement.toDataURL('image/jpeg', 0.9);
+      photo.set.remove(mesh);
+      mesh.children.forEach((o) => { o.geometry.dispose(); o.material.dispose(); });
       geometry.dispose();
       material.dispose();
-      camera3.dispose();
-      camera3.forceContextLoss();
       return picture;
     }
 
@@ -1050,6 +1248,7 @@
           geometry.computeVertexNormals();
           geometry.rotateX(-Math.PI / 2);
           const mesh = new THREE.Mesh(geometry, mat);
+          addEdges(mesh);
           currentObject = mesh;
           scene.add(mesh);
           fitCamera(mesh);
@@ -1060,6 +1259,7 @@
           group.traverse((child) => {
             if (child.isMesh) child.material = mat;
           });
+          addEdges(group);
           currentObject = group;
           scene.add(group);
           fitCamera(group);
@@ -1075,6 +1275,7 @@
       currentObject.traverse?.((child) => {
         if (child.isMesh && child.material) child.material.wireframe = wireframeMode;
       });
+      touchScene();
       return wireframeMode;
     }
 
@@ -1082,7 +1283,6 @@
       if (currentObject) {
         fitCamera(currentObject);
       } else {
-        camera.position.set(110, 90, 110);
         controls.target.set(0, 0, 0);
         controls.update();
       }
@@ -1091,189 +1291,368 @@
     new ResizeObserver(() => resize()).observe(container);
     resize();
 
-    /* === ГОЛОГРАММА В КАРТОЧКЕ «3D-МОДЕЛИ» НА КАРТЕ === */
+    /* === ГЛАВНАЯ: МОДЕЛЬ ПРОЕКТА ПЕЧАТАЕТСЯ НА СТОЛЕ ===
+       Высота печати равна доле готовых этапов. Ниже среза пластик, выше контур будущей детали. */
     const holoCanvas = document.getElementById('holo-canvas');
     const holoScene = new THREE.Scene();
-    const holoCamera = new THREE.PerspectiveCamera(38, 1, 0.1, 2000);
-    holoCamera.position.set(0, 2.1, 4.4);
-    holoCamera.lookAt(0, 0, 0);
+    const holoCamera = new THREE.PerspectiveCamera(30, 1, 0.5, 9000);
+    const holoRenderer = withShadows(new THREE.WebGLRenderer({ canvas: holoCanvas, alpha: true, antialias: true, stencil: true }));
+    holoRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    holoRenderer.localClippingEnabled = true;
+    const fitHoloStage = makeStage(holoScene);
 
-    const holoRenderer = holoCanvas
-      ? new THREE.WebGLRenderer({ canvas: holoCanvas, alpha: true, antialias: true })
-      : null;
-    if (holoRenderer) {
-      holoRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      new ResizeObserver(() => {
-        const { clientWidth: w, clientHeight: h } = holoCanvas;
-        if (!w || !h) return;
-        holoCamera.aspect = w / h;
-        holoCamera.updateProjectionMatrix();
-        holoRenderer.setSize(w, h, false);
-      }).observe(holoCanvas);
-    }
+    const holoControls = new OrbitControls(holoCamera, holoCanvas);
+    holoControls.enableZoom = false;
+    holoControls.enablePan = false;
+    holoControls.enableDamping = true;
+    holoControls.maxPolarAngle = 1.5;
+    let holoDragging = false;
+    holoControls.addEventListener('start', () => { holoDragging = true; });
+    holoControls.addEventListener('end', () => { holoDragging = false; });
 
-    const holoPivot = new THREE.Group();
-    holoScene.add(holoPivot);
+    const below = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+    const above = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const layer = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-    // Проекционное голографическое кольцо-подставка
-    const ringGeom = new THREE.RingGeometry(1.15, 1.24, 40);
-    ringGeom.rotateX(-Math.PI / 2);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: 0xf4c430,
-      transparent: true,
-      opacity: 0.6,
-      side: THREE.DoubleSide,
-    });
-    const holoRing = new THREE.Mesh(ringGeom, ringMat);
-    holoRing.position.y = -1.05;
-    holoScene.add(holoRing);
-
-    let holoCurrent = null;
+    let print = null;        // модель на столе: размеры, высота печати, части
     let holoToken = 0;
+    let holoProgress = 1;
+    let holoBusy = false;
+    let holoDirty = true;
 
-    function clearHolo() {
-      if (!holoCurrent) return;
-      holoPivot.remove(holoCurrent);
-      holoCurrent.traverse?.((child) => {
-        if (child.geometry) child.geometry.dispose();
-        if (child.material) {
-          if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
-          else child.material.dispose();
+    const nozzle = new THREE.Group();
+    {
+      const brass = new THREE.MeshStandardMaterial({ color: 0xe0b66a, roughness: 0.35, metalness: 0.5 });
+      const steel = new THREE.MeshStandardMaterial({ color: 0x8c9db0, roughness: 0.45, metalness: 0.4 });
+      const part = (geo, mat, y) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.y = y;
+        m.castShadow = true;
+        nozzle.add(m);
+      };
+      part(new THREE.CylinderGeometry(0.62, 0.12, 0.9, 24), brass, 0.45);
+      part(new THREE.CylinderGeometry(0.72, 0.72, 0.42, 6), brass, 1.1);
+      part(new THREE.BoxGeometry(2.1, 1, 1.6), steel, 1.8);
+      part(new THREE.CylinderGeometry(0.42, 0.42, 1.2, 20), steel, 2.8);
+      nozzle.visible = false;
+      holoScene.add(nozzle);
+    }
+
+    function infillTexture() {
+      const c = document.createElement('canvas');
+      c.width = c.height = 64;
+      const g = c.getContext('2d');
+      g.fillStyle = '#7d7d7d';
+      g.fillRect(0, 0, 64, 64);
+      g.strokeStyle = '#ffffff';
+      g.lineWidth = 11;
+      for (const [a, b] of [[0, 64], [64, 0]]) {
+        g.beginPath();
+        g.moveTo(-32, a + (a ? 32 : -32));
+        g.lineTo(96, b + (b ? 32 : -32));
+        g.stroke();
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = 4;
+      return t;
+    }
+    const infill = infillTexture();
+
+    function clearPrint() {
+      if (!print) return;
+      holoScene.remove(print.root);
+      print.root.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+      print = null;
+    }
+
+    function putOnBed(geometry) {
+      clearPrint();
+      geometry = geometry.index ? geometry.toNonIndexed() : geometry;
+      geometry.computeVertexNormals();
+      geometry.computeBoundingBox();
+      const { min, max } = geometry.boundingBox;
+      geometry.translate(-(min.x + max.x) / 2, -min.y, -(min.z + max.z) / 2);
+      const size = max.clone().sub(min);
+      const root = new THREE.Group();
+      const add = (obj, order = 0) => { obj.renderOrder = order; root.add(obj); return obj; };
+
+      const plastic = add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+        color: filament, roughness: 0.55, side: THREE.DoubleSide, clippingPlanes: [below], clipShadows: true,
+      })));
+      plastic.castShadow = plastic.receiveShadow = true;
+
+      // Трафарет отмечает, где срез проходит внутри детали: там видно заполнение
+      for (const [side, op] of [[THREE.BackSide, THREE.IncrementWrapStencilOp], [THREE.FrontSide, THREE.DecrementWrapStencilOp]]) {
+        add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+          side, clippingPlanes: [below], depthWrite: false, depthTest: false, colorWrite: false,
+          stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilFail: op, stencilZFail: op, stencilZPass: op,
+        })), 1);
+      }
+      const map = infill.clone();
+      const cell = Math.max(5, Math.max(size.x, size.z) / 16);
+      map.repeat.set((size.x * 1.02) / cell, (size.z * 1.02) / cell);
+      const cap = add(new THREE.Mesh(new THREE.PlaneGeometry(size.x * 1.02, size.z * 1.02).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+        color: filament, map, stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc,
+        stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp,
+      })), 2);
+      cap.onAfterRender = (r) => r.clearStencil();
+
+      const hot = add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+        side: THREE.DoubleSide, clippingPlanes: [below, layer], polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      })), 3);
+      const ghost = add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+        color: filament, transparent: true, opacity: 0.07, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: [above],
+      })), 4);
+      const lines = [];
+      if (geometry.attributes.position.count < 240000) {
+        const edges = new THREE.EdgesGeometry(geometry, 28);
+        lines.push(add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: filament, transparent: true, opacity: 0.5, clippingPlanes: [above] })), 5));
+        add(new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: 0x17212e, transparent: true, opacity: 0.38, clippingPlanes: [below] })), 1);
+      }
+
+      print = { root, size, geometry, cap, hot, tinted: [plastic, cap, ghost, ...lines], shown: 0, from: 0, startedAt: null, path: null, travelled: 0 };
+      paintPrint();
+      nozzle.scale.setScalar(Math.max(size.x, size.z, size.y) * 0.075);
+      fitHoloStage(size);
+      holoScene.add(root);
+      setPrintHeight(0);
+      fitHoloCamera();
+    }
+
+    function paintPrint() {
+      if (!print) return;
+      print.tinted.forEach((o) => o.material.color.copy(filament));
+      print.hot.material.color.copy(filament).lerp(new THREE.Color(0xffffff), 0.65);
+      holoDirty = true;
+    }
+
+    const printGoal = () => print.size.y * Math.max(0.05, holoProgress);
+    const printDone = () => print.shown >= print.size.y * 0.999;
+
+    function setPrintHeight(h) {
+      const top = print.size.y;
+      const done = h >= top * 0.999;
+      print.shown = h;
+      print.path = null;
+      below.constant = done ? top * 2 : h;
+      above.constant = done ? -top * 2 : -h;
+      layer.constant = -(h - top * 0.035);
+      print.cap.position.y = h;
+      print.cap.visible = print.hot.visible = !done;
+      holoRenderer.shadowMap.needsUpdate = true;
+      holoDirty = true;
+    }
+
+    function setHoloProgress(value) {
+      if (value === holoProgress) return;
+      holoProgress = value;
+      if (print) startGrowing();
+    }
+
+    function startGrowing() {
+      print.from = print.shown;
+      print.startedAt = performance.now();
+      wakeHolo();
+    }
+
+    // Контур слоя на высоте h: по нему ходит сопло
+    function layerPath(h) {
+      const p = print.geometry.attributes.position.array;
+      const path = { pts: [], total: 0 };
+      const loops = [];
+      if (p.length > 900000) return path;
+      const key = ([x, z]) => `${Math.round(x * 40)},${Math.round(z * 40)}`;
+      const next = new Map();
+      for (let i = 0; i < p.length; i += 9) {
+        let start = null, end = null;
+        for (let e = 0; e < 3; e++) {
+          const a = i + e * 3, b = i + ((e + 1) % 3) * 3;
+          const ya = p[a + 1] - h, yb = p[b + 1] - h;
+          if ((ya < 0) === (yb < 0)) continue;
+          const t = ya / (ya - yb);
+          const q = [p[a] + (p[b] - p[a]) * t, p[a + 2] + (p[b + 2] - p[a + 2]) * t];
+          if (ya < 0) start = q; else end = q;
         }
-      });
-      holoCurrent = null;
+        if (start && end) next.set(key(start), [start, end]);
+      }
+      while (next.size) {
+        let [k, seg] = next.entries().next().value;
+        const loop = { pts: [], reach: 0 };
+        while (seg) {
+          next.delete(k);
+          loop.pts.push(...seg);
+          loop.reach = Math.max(loop.reach, Math.hypot(...seg[0]));
+          k = key(seg[1]);
+          seg = next.get(k);
+        }
+        loops.push(loop);
+      }
+      // Сначала внешний контур, с дальнего угла: там сопло не закрывает деталь
+      loops.sort((a, b) => b.reach - a.reach);
+      for (const { pts } of loops) {
+        const near = pts.reduce((best, q, i) => (q[0] + q[1] < pts[best][0] + pts[best][1] ? i : best), 0);
+        for (const q of [...pts.slice(near), ...pts.slice(0, near)]) {
+          const last = path.pts.at(-1);
+          if (last) path.total += Math.hypot(q[0] - last[0], q[1] - last[1]);
+          path.pts.push([q[0], q[1], path.total]);
+        }
+      }
+      return path;
     }
 
-    function makeHoloFromGeometry(geometry) {
-      const group = new THREE.Group();
-
-      const fillMat = new THREE.MeshBasicMaterial({
-        color: 0x8fe3cc,
-        transparent: true,
-        opacity: 0.2,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-      group.add(new THREE.Mesh(geometry, fillMat));
-
-      const wireMat = new THREE.MeshBasicMaterial({
-        color: 0x8fe3cc,
-        wireframe: true,
-        transparent: true,
-        opacity: 0.14,
-      });
-      group.add(new THREE.Mesh(geometry, wireMat));
-
-      const edges = new THREE.EdgesGeometry(geometry, 18);
-      const edgeMat = new THREE.LineBasicMaterial({
-        color: 0xd9fff3,
-        transparent: true,
-        opacity: 0.92,
-      });
-      group.add(new THREE.LineSegments(edges, edgeMat));
-
-      return group;
+    function moveNozzle(dt) {
+      const h = Math.min(print.shown, print.size.y * 0.985);
+      const path = (print.path ??= layerPath(Math.max(0.02, h - print.size.y * 0.004)));
+      nozzle.position.y = print.shown;
+      if (!path.total) return nozzle.position.setX(0).setZ(0);
+      print.travelled = (print.travelled + (dt * path.total) / 7) % path.total;
+      let lo = 0, hi = path.pts.length - 1;
+      while (hi - lo > 1) {
+        const mid = (lo + hi) >> 1;
+        if (path.pts[mid][2] <= print.travelled) lo = mid; else hi = mid;
+      }
+      const a = path.pts[lo], b = path.pts[hi];
+      const t = b[2] > a[2] ? (print.travelled - a[2]) / (b[2] - a[2]) : 0;
+      nozzle.position.x = a[0] + (b[0] - a[0]) * t;
+      nozzle.position.z = a[1] + (b[1] - a[1]) * t;
     }
 
-    function normalizeHoloObject(obj) {
-      const box = new THREE.Box3().setFromObject(obj);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const scale = 2.05 / maxDim;
+    // Модель встаёт в свободное место между карточками и строкой команды
+    function fitHoloCamera() {
+      const { clientWidth: w, clientHeight: h } = holoCanvas;
+      if (!w || !h || !print) return;
+      const wide = window.matchMedia('(min-width: 1101px)').matches;
+      const freeW = wide ? Math.max(260, w - 660) : w;
+      const freeH = wide ? Math.max(190, h - 470) : h - 270;
+      const half = THREE.MathUtils.degToRad(holoCamera.fov / 2);
+      const r = Math.max(print.size.length() / 2, 4) * 0.88;
+      const dist = Math.max((r * h) / freeH, (r * w) / freeW / (w / h)) / Math.sin(half);
+      const aim = new THREE.Vector3(0, print.size.y * 0.45, 0);
+      const dir = holoCamera.position.clone().sub(holoControls.target);
+      if (dir.lengthSq() < 1) dir.set(0.5, 0.56, 0.95);
+      holoControls.target.copy(aim);
+      holoCamera.position.copy(aim).add(dir.normalize().multiplyScalar(dist));
+      holoCamera.aspect = w / h;
+      holoCamera.setViewOffset(w, h, 0, wide ? 196 : 108, w, h);
+      holoControls.update();
+      holoDirty = true;
+    }
 
-      const wrapper = new THREE.Group();
-      obj.position.sub(center);
-      wrapper.add(obj);
-      wrapper.scale.setScalar(scale);
-      wrapper.position.y = 0.08;
-      return wrapper;
+    new ResizeObserver(() => {
+      const { clientWidth: w, clientHeight: h } = holoCanvas;
+      if (!w || !h) return;
+      holoRenderer.setSize(w, h, false);
+      fitHoloCamera();
+    }).observe(holoCanvas);
+
+    // Без дела модель поворачивается полминуты и замирает, чтобы не занимать видеокарту
+    const REST = 30000;
+    let holoAwake = 0;
+    const wakeHolo = () => { holoAwake = performance.now(); };
+    window.addEventListener('pointermove', wakeHolo, { passive: true });
+
+    let holoTime = 0;
+    function drawHome(ts) {
+      const growing = print?.startedAt != null;
+      const still = calmMotion.matches;
+      // Пока ничего не происходит, хватает 30 кадров в секунду
+      if (!growing && !holoDragging && ts - holoTime < 32) return;
+      const dt = Math.min(0.1, (ts - holoTime) / 1000);
+      holoTime = ts;
+      if (growing) {
+        const k = still ? 1 : Math.min(1, (performance.now() - print.startedAt) / 2400);
+        const ease = k < 0.5 ? 2 * k * k : 1 - (2 - 2 * k) ** 2 / 2;
+        setPrintHeight(print.from + (printGoal() - print.from) * ease);
+        if (k === 1) {
+          print.startedAt = null;
+          print.travelled = 0;
+        }
+      }
+      if (print) {
+        const show = growing || holoBusy || !printDone();
+        if (nozzle.visible !== show) holoDirty = true;
+        nozzle.visible = show;
+        if (show && (growing || (holoBusy && !still) || holoDirty)) {
+          moveNozzle(growing ? dt * 4 : holoBusy ? dt : 0);
+          holoRenderer.shadowMap.needsUpdate = true;
+        }
+      }
+      const left = REST - (performance.now() - holoAwake);
+      holoControls.autoRotate = !still && !holoDragging && left > 0;
+      holoControls.autoRotateSpeed = 0.45 * Math.min(1, left / 4000);
+      if (holoControls.update(dt) || holoDirty || growing || (holoBusy && !still)) {
+        holoDirty = false;
+        holoRenderer.render(holoScene, holoCamera);
+      }
+    }
+
+    function joinMeshes(root) {
+      const all = [];
+      root.updateMatrixWorld(true);
+      root.traverse((o) => {
+        if (!o.isMesh) return;
+        const g = (o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()).applyMatrix4(o.matrixWorld);
+        all.push(g.attributes.position.array);
+        g.dispose();
+      });
+      const joined = new Float32Array(all.reduce((n, a) => n + a.length, 0));
+      let at = 0;
+      for (const a of all) { joined.set(a, at); at += a.length; }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(joined, 3));
+      return geometry;
+    }
+
+    function setHoloLabel(text) {
+      document.getElementById('mm-holo-label').textContent = text;
     }
 
     function showHoloPlaceholder() {
       holoToken++;
-      clearHolo();
-      const preview = buildParametricGroup(
-        { shape: 'enclosure', width: 60, depth: 36, height: 24, wall: 3 },
-        new THREE.MeshBasicMaterial({ color: 0x8fe3cc })
-      );
-      const holoGroup = new THREE.Group();
-      preview.traverse((child) => {
-        if (child.isMesh) {
-          const part = makeHoloFromGeometry(child.geometry.clone());
-          part.position.copy(child.position);
-          holoGroup.add(part);
-        }
-      });
-      holoCurrent = normalizeHoloObject(holoGroup);
-      holoPivot.add(holoCurrent);
-      const lbl = document.getElementById('mm-holo-label');
-      if (lbl) lbl.textContent = '';
+      putOnBed(solidGeometry(enclosureSolid(70, 46, 26, 2.6)));
+      startGrowing();
+      setHoloLabel('');
     }
 
     function loadHoloModelUrl(url, filename) {
-      if (!holoRenderer) return;
       const token = ++holoToken;
       const onHoloError = () => { if (token === holoToken) showHoloPlaceholder(); };
       const ext = (filename || '').toLowerCase().split('.').pop();
-      const lbl = document.getElementById('mm-holo-label');
-      if (lbl) lbl.textContent = filename || '';
-
+      setHoloLabel(filename || '');
+      const show = (geometry) => {
+        putOnBed(geometry);
+        startGrowing();
+      };
       if (ext === 'stl') {
-        stlLoader.load(
-          url,
-          (geometry) => {
-            if (token !== holoToken) return geometry.dispose();
-            geometry.computeVertexNormals();
-            geometry.rotateX(-Math.PI / 2);
-            clearHolo();
-            const holoObj = makeHoloFromGeometry(geometry);
-            holoCurrent = normalizeHoloObject(holoObj);
-            holoPivot.add(holoCurrent);
-          },
-          undefined,
-          onHoloError
-        );
+        stlLoader.load(url, (geometry) => {
+          if (token === holoToken) show(geometry.rotateX(-Math.PI / 2));
+          else geometry.dispose();
+        }, undefined, onHoloError);
       } else if (ext === 'obj') {
-        objLoader.load(
-          url,
-          (group) => {
-            if (token !== holoToken) return;
-            clearHolo();
-            const holoGroup = new THREE.Group();
-            group.traverse((child) => {
-              if (child.isMesh && child.geometry) {
-                holoGroup.add(makeHoloFromGeometry(child.geometry.clone()));
-              }
-            });
-            holoCurrent = normalizeHoloObject(holoGroup);
-            holoPivot.add(holoCurrent);
-          },
-          undefined,
-          onHoloError
-        );
+        objLoader.load(url, (group) => { if (token === holoToken) show(joinMeshes(group)); }, undefined, onHoloError);
       } else {
         showHoloPlaceholder();
+        setHoloLabel(filename || '');
       }
     }
 
-    showHoloPlaceholder();
-
-    const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    // Сменили пластик: перекрашиваем всё, что уже стоит на столах
+    function repaint() {
+      readFilament();
+      currentObject?.traverse((o) => { if (o.isMesh) o.material.color.copy(filament); });
+      redraw = true;
+      paintPrint();
+    }
 
     (function animate(ts) {
       requestAnimationFrame(animate);
       // offsetParent пуст, когда экран скрыт: такие сцены не рисуем
-      if (container.offsetParent) {
-        controls.update();
+      if (container.offsetParent && (controls.update() || redraw)) {
+        redraw = false;
         renderer.render(scene, camera);
       }
-      if (holoRenderer && holoCanvas.offsetParent) {
-        const t = calmMotion.matches ? 1 : ts * 0.001;
-        holoPivot.rotation.y = t * 0.65;
-        holoPivot.position.y = Math.sin(t * 2.1) * 0.06;
-        holoRenderer.render(holoScene, holoCamera);
-      }
+      if (holoCanvas.offsetParent) drawHome(ts);
     })(0);
 
     window.nova3D = {
@@ -1283,12 +1662,17 @@
       thumbnail,
       exportCurrentSTL,
       toggleWireframe,
+      toggleDims,
       resetCamera,
+      clearPreview: (shape) => { if (lastPreviewShape !== shape) clearCurrent(); },
       resize,
+      repaint,
     };
     window.novaHolo = {
       loadModelUrl: loadHoloModelUrl,
       showPlaceholder: showHoloPlaceholder,
+      setProgress: setHoloProgress,
+      setBusy: (on) => { holoBusy = on; holoDirty = true; },
     };
     window.dispatchEvent(new Event('nova3d-ready'));
   </script>
@@ -1325,7 +1709,6 @@
     let remindersCache = [];
     let lastAnalogsData = null;
 
-    let shockwaves = [];
     let nodeOffsets = {};
     try {
       nodeOffsets = JSON.parse(localStorage.getItem('nova_map_offsets') || '{}') || {};
@@ -1358,11 +1741,16 @@
     }
     window.showToast = showToast;
 
-    function triggerSupernovaBurst() {
-      shockwaves.push({ r: 24, alpha: 0.95 });
-    }
-
     const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    // Короткая вспышка звезды: команда принята, ответ пришёл, этап закрыт
+    function pulseStar() {
+      if (calmMotion.matches) return;
+      document.querySelector('#coreOrb svg').animate(
+        [{ transform: 'scale(1)' }, { transform: 'scale(1.35) rotate(45deg)' }, { transform: 'scale(1) rotate(90deg)' }],
+        { duration: 520, easing: 'ease-out' }
+      );
+    }
 
     function findModelIndex(model) {
       return modelsCache.findIndex((m) => m.filename === model.filename && m.project_slug === model.project_slug);
@@ -1380,6 +1768,9 @@
     window.addEventListener('nova3d-ready', () => {
       const holo = modelsCache.find((m) => modelKey(m) === activeHoloKey);
       if (holo) showHolo(holo);
+      else window.novaHolo.showPlaceholder();
+      syncHoloProgress();
+      window.novaHolo.setBusy(document.body.dataset.state === 'busy');
       if (activeModel) selectModel(findModelIndex(activeModel));
       else if (isParametricPreview) onCadParamChange(true);
     });
@@ -1390,6 +1781,14 @@
       const btn = document.getElementById('wireBtn');
       btn.setAttribute('aria-pressed', on);
       btn.classList.toggle('primary', on);
+    }
+
+    function viewerToggleDims() {
+      if (!window.nova3D) return showToast('Просмотр 3D ещё загружается', 'error');
+      const on = window.nova3D.toggleDims();
+      const btn = document.getElementById('dimsBtn');
+      btn.setAttribute('aria-pressed', on);
+      btn.textContent = on ? 'Скрыть размеры' : 'Показать размеры';
     }
 
     function viewerResetCamera() {
@@ -1412,83 +1811,80 @@
     }
 
     /* ============================================================
-       2. ЗВЕЗДА NOVA В ЦЕНТРЕ КАРТЫ
+       2. ЦВЕТ ПЛАСТИКА, КАРТИНКИ МОДЕЛЕЙ И СОСТОЯНИЕ NOVA
        ============================================================ */
-    (function initSupernovaCore() {
-      const canvas = document.getElementById('supernova-canvas');
-      const ctx = canvas.getContext('2d');
-      const cx = canvas.width / 2;
-      const cy = canvas.height / 2;
+    const FILAMENTS = [
+      ['Янтарный', '#ffb13b'], ['Оранжевый', '#ff8f57'], ['Мятный', '#62dcb4'],
+      ['Голубой', '#6fc4ff'], ['Сиреневый', '#bda9ff'], ['Белый', '#e9eef3'],
+    ];
 
-      function draw(ts) {
-        requestAnimationFrame(draw);
-        if (!canvas.offsetParent) {
-          shockwaves.length = 0;
-          return;
-        }
-        const calm = calmMotion.matches;
-        if (calm) shockwaves.length = 0;
-        const t = calm ? 0 : ts * 0.001;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    function setFilament(color, save = true) {
+      document.documentElement.style.setProperty('--filament', color);
+      document.querySelectorAll('.swatch').forEach((b) => b.setAttribute('aria-pressed', b.dataset.color === color));
+      if (save) localStorage.setItem('nova_filament', color);
+      window.nova3D?.repaint();
+      // Картинки сняты в прежнем цвете, переснимаем их
+      thumbs.clear();
+      document.querySelectorAll('img.thumb, .msg-model img').forEach((img) => {
+        img.removeAttribute('data-ready');
+        if (img.photoOf) thumbWatcher.observe(img);
+      });
+    }
 
-        // Цвет говорит о состоянии: жёлтый работает, белый ждёт разрешения, серый без связи
-        const rgb = isOffline ? '150, 172, 165' : hasPendingConfirm ? '255, 255, 255' : '244, 196, 48';
-        const pulse = 1 + Math.sin(t * (isBusy ? 5.6 : 1.6)) * (isBusy ? 0.1 : 0.03);
-
-        const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, 160 * pulse);
-        glow.addColorStop(0, `rgba(${rgb}, 0.42)`);
-        glow.addColorStop(1, `rgba(${rgb}, 0)`);
-        ctx.fillStyle = glow;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // Круговая шкала, как на транспортире
-        ctx.strokeStyle = `rgba(${rgb}, 0.75)`;
-        for (let deg = 0; deg < 360; deg += 10) {
-          const rad = (deg * Math.PI) / 180;
-          const r1 = deg % 30 === 0 ? 134 : 143;
-          ctx.lineWidth = deg % 30 === 0 ? 3 : 1.5;
-          ctx.beginPath();
-          ctx.moveTo(cx + Math.cos(rad) * r1, cy + Math.sin(rad) * r1);
-          ctx.lineTo(cx + Math.cos(rad) * 152, cy + Math.sin(rad) * 152);
-          ctx.stroke();
-        }
-
-        ctx.save();
-        ctx.translate(cx, cy);
-        if (isBusy && !isListening) ctx.rotate(Math.sin(t * 2) * 0.35);
-        const len = 104 * pulse;
-        const w = 17;
-        ctx.fillStyle = `rgb(${rgb})`;
-        ctx.beginPath();
-        ctx.moveTo(0, -len);
-        ctx.quadraticCurveTo(w, -w, len, 0);
-        ctx.quadraticCurveTo(w, w, 0, len);
-        ctx.quadraticCurveTo(-w, w, -len, 0);
-        ctx.quadraticCurveTo(-w, -w, 0, -len);
-        ctx.fill();
-        ctx.restore();
-
-        const ring = (r, alpha) => {
-          ctx.beginPath();
-          ctx.arc(cx, cy, r, 0, Math.PI * 2);
-          ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(2)})`;
-          ctx.lineWidth = 3;
-          ctx.stroke();
-        };
-        if (isListening) {
-          const r = calm ? 120 : ((t * 110) % 110) + 24;
-          ring(r, Math.max(0.1, 1 - r / 140));
-        }
-        for (let i = shockwaves.length - 1; i >= 0; i--) {
-          const sw = shockwaves[i];
-          sw.r += 3.6;
-          sw.alpha -= 0.026;
-          if (sw.alpha <= 0) shockwaves.splice(i, 1);
-          else ring(sw.r, sw.alpha);
-        }
+    // Картинка снимается один раз и только когда строка с ней попала на экран
+    const thumbs = new Map();
+    const thumbWatcher = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue;
+        thumbWatcher.unobserve(target);
+        takeThumb(target);
       }
-      requestAnimationFrame(draw);
-    })();
+    });
+
+    function takeThumb(img) {
+      const m = img.photoOf;
+      if (!m.filename.toLowerCase().endsWith('.stl')) return;
+      if (!window.nova3D) {
+        window.addEventListener('nova3d-ready', () => takeThumb(img), { once: true });
+        return;
+      }
+      const version = m.modified ?? m.size_kb ?? '';
+      const key = `${modelKey(m)}?${version}`;
+      if (!thumbs.has(key)) thumbs.set(key, window.nova3D.thumbnail(`${m.url}&v=${version}`));
+      thumbs.get(key).then((src) => { img.src = src; }).catch(() => {}); // файл могли удалить
+    }
+
+    function makeThumb(m, alt = '') {
+      const img = document.createElement('img');
+      img.className = 'thumb';
+      img.alt = alt;
+      img.photoOf = m;
+      thumbWatcher.observe(img);
+      return img;
+    }
+
+    // Вид звезды и сопла на главной зависит от того, чем Nova сейчас занята
+    function paintState() {
+      const state = isOffline ? 'offline' : hasPendingConfirm ? 'confirm' : isListening ? 'listening' : isBusy ? 'busy' : 'idle';
+      if (document.body.dataset.state === state) return;
+      document.body.dataset.state = state;
+      window.novaHolo?.setBusy(state === 'busy');
+    }
+
+    document.querySelectorAll('.swatches').forEach((box) => {
+      for (const [name, color] of FILAMENTS) {
+        const b = document.createElement('button');
+        b.className = 'swatch';
+        b.title = `${name} пластик`;
+        b.setAttribute('aria-label', b.title);
+        b.dataset.color = color;
+        b.style.setProperty('--c', color);
+        b.onclick = () => setFilament(color);
+        box.append(b);
+      }
+    });
+    const savedFilament = localStorage.getItem('nova_filament');
+    setFilament(FILAMENTS.some(([, c]) => c === savedFilament) ? savedFilament : FILAMENTS[0][1], false);
 
     /* ============================================================
        3. ЭКРАНЫ И ТЕКУЩИЙ ПРОЕКТ
@@ -1499,8 +1895,10 @@
       document.querySelectorAll('.nav-btn[data-screen]').forEach((b) => {
         const on = b.dataset.screen === name;
         b.classList.toggle('active', on);
-        if (on) b.setAttribute('aria-current', 'page');
-        else b.removeAttribute('aria-current');
+        if (on) {
+          b.setAttribute('aria-current', 'page');
+          b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        } else b.removeAttribute('aria-current');
       });
 
       if (name === 'overview') loadMindMapData();
@@ -1543,41 +1941,10 @@
     });
 
     /* ============================================================
-       4. КАРТА: ЛИНИИ ОТ ЗВЕЗДЫ И ПЕРЕТАСКИВАНИЕ КАРТОЧЕК
+       4. ПЕРЕТАСКИВАНИЕ КАРТОЧЕК НА ГЛАВНОЙ
        ============================================================ */
     const mapStage = document.getElementById('mapStage');
     const mapNodes = [...mapStage.querySelectorAll('.mm-node')];
-
-    function drawMapLinks() {
-      const svg = document.getElementById('map-links');
-      if (!svg.getClientRects().length) return;
-      const origin = mapStage.getBoundingClientRect();
-      const box = (el) => {
-        const r = el.getBoundingClientRect();
-        return { l: r.left - origin.left, t: r.top - origin.top, r: r.right - origin.left, b: r.bottom - origin.top };
-      };
-      const orb = box(document.getElementById('coreOrb'));
-      const core = box(document.getElementById('node-core'));
-      const cx = (orb.l + orb.r) / 2;
-      const cy = (orb.t + orb.b) / 2;
-
-      svg.innerHTML = mapNodes.map((node) => {
-        const n = box(node);
-        const midY = (n.t + n.b) / 2;
-        let d;
-        if (n.r < orb.l || n.l > orb.r) {
-          const side = n.r < orb.l ? -1 : 1;
-          const x1 = cx + side * 80;
-          const x2 = side < 0 ? n.r : n.l;
-          const turn = x2 - side * Math.min(44, Math.abs(x2 - x1));
-          d = `M${x1} ${cy} L${turn} ${cy} C${x2 - side * 12} ${cy}, ${x2 - side * 32} ${midY}, ${x2} ${midY}`;
-        } else {
-          const up = midY < cy;
-          d = `M${cx} ${up ? orb.t + 4 : core.b + 4} L${(n.l + n.r) / 2} ${up ? n.b : n.t}`;
-        }
-        return `<path class="map-link ${isBusy ? 'busy' : ''}" data-to="${node.id}" d="${d}" />`;
-      }).join('');
-    }
 
     function applyNodeOffsets() {
       mapNodes.forEach((node) => {
@@ -1585,7 +1952,6 @@
         node.style.translate = off ? `${Number(off.dx) || 0}px ${Number(off.dy) || 0}px` : '';
       });
       document.getElementById('mapReset').hidden = !Object.keys(nodeOffsets).length;
-      drawMapLinks();
     }
 
     function resetMapLayout() {
@@ -1596,10 +1962,6 @@
 
     function initMap() {
       mapNodes.forEach((node) => {
-        const light = (on) => document.querySelector(`.map-link[data-to="${node.id}"]`)?.classList.toggle('lit', on);
-        node.addEventListener('mouseenter', () => light(true));
-        node.addEventListener('mouseleave', () => light(false));
-
         const head = node.querySelector('.mm-head');
         head.addEventListener('pointerdown', (e) => {
           if (e.button !== 0 || e.target.closest('button')) return;
@@ -1611,7 +1973,7 @@
           node.classList.add('dragging');
 
           const onMove = (ev) => {
-            // Карточку нельзя утащить за край коврика
+            // Карточку нельзя утащить за край экрана
             nodeOffsets[node.id] = {
               dx: dx + clamp(ev.clientX - e.clientX, limits.left - start.left, limits.right - start.right),
               dy: dy + clamp(ev.clientY - e.clientY, limits.top - start.top, limits.bottom - start.bottom),
@@ -1629,13 +1991,11 @@
         });
       });
 
-      const watcher = new ResizeObserver(drawMapLinks);
-      [mapStage, document.getElementById('node-core'), ...mapNodes].forEach((el) => watcher.observe(el));
       applyNodeOffsets();
     }
 
     /* ============================================================
-       5. КАРТОЧКИ НА КАРТЕ
+       5. КАРТОЧКИ НА ГЛАВНОЙ
        ============================================================ */
     async function loadMindMapData() {
       const keys = ['projects', 'inventory', 'models', 'notes', 'reminders'];
@@ -1681,12 +2041,14 @@
       return projectsCache.find((p) => p.slug === selectedProjectSlug) || projectsCache[0] || null;
     }
 
+    function layersHtml(phases) {
+      return `<div class="layers" aria-hidden="true">${phases.map((x) => `<i class="${x.done ? 'done' : ''}"></i>`).join('')}</div>`;
+    }
+
     function progressHtml(phases) {
-      const done = phases.filter((x) => x.done).length;
-      const pct = phases.length ? Math.round((done / phases.length) * 100) : 0;
       return `
-        <div class="small muted" style="margin:8px 0 5px;">Готово этапов: ${done} из ${phases.length}</div>
-        <div class="progress"><div style="width:${pct}%; ${pct ? '' : 'border:0;'}"></div></div>`;
+        <div class="small muted" style="margin:10px 0 6px;">Готово этапов: ${phases.filter((x) => x.done).length} из ${phases.length}</div>
+        ${layersHtml(phases)}`;
     }
 
     function phaseHtml(ph, i) {
@@ -1710,10 +2072,8 @@
       const nextEl = document.getElementById('mm-next-body');
       if (nextIdx >= 0) {
         nextEl.innerHTML = `
-          <div class="row">
-            <div class="grow next-title">${escapeHtml(phases[nextIdx].title || '')}</div>
-            <button class="btn primary" onclick="togglePhase(${nextIdx + 1}, true)">Готово</button>
-          </div>`;
+          <div class="next-title ${(phases[nextIdx].title || '').length > 34 ? 'long' : ''}">${escapeHtml(phases[nextIdx].title || '')}</div>
+          <button class="btn primary" onclick="togglePhase(${nextIdx + 1}, true)">Готово</button>`;
       } else if (phases.length) {
         nextEl.innerHTML = '<div class="next-title">Все этапы готовы</div>';
       } else if (proj) {
@@ -1762,27 +2122,31 @@
           activeHoloKey = modelKey(shownModels[0]);
           showHolo(shownModels[0]);
         }
-        filesEl.innerHTML = shownModels.slice(0, 3).map((m) => {
-          const idx = findModelIndex(m);
-          const on = modelKey(m) === activeHoloKey;
-          return `
-            <div class="mm-item ${on ? 'holo-active' : ''}">
-              <button class="mm-pick clip" aria-pressed="${on}" title="Показать модель" onclick="selectHoloModel(${idx})">${escapeHtml(m.filename)}</button>
-              <button class="btn sm" title="Открыть в Bambu Studio" onclick="openModelInBambuByIdx(${idx})">Bambu</button>
-            </div>`;
-        }).join('') + (shownModels.length > 3 ? `<div class="small muted">И ещё моделей: ${shownModels.length - 3}</div>` : '');
+        filesEl.replaceChildren(...shownModels.slice(0, 4).map((m) => {
+          const item = document.createElement('div');
+          item.className = 'mm-item';
+          const btn = document.createElement('button');
+          btn.className = 'thumb-btn';
+          btn.title = m.filename;
+          btn.setAttribute('aria-label', `Показать ${m.filename}`);
+          btn.setAttribute('aria-pressed', modelKey(m) === activeHoloKey);
+          btn.onclick = () => selectHoloModel(findModelIndex(m));
+          btn.append(makeThumb(m));
+          item.append(btn);
+          return item;
+        }));
       } else {
         activeHoloKey = null;
-        window.novaHolo?.showPlaceholder();
-        filesEl.innerHTML = `
-          <p class="muted">Моделей пока нет. Выше пример корпуса.</p>
-          <button class="btn" onclick="switchScreen('cad')">Собрать модель</button>`;
+        if (filesEl.childElementCount || !filesEl.dataset.empty) window.novaHolo?.showPlaceholder();
+        filesEl.replaceChildren();
+        filesEl.dataset.empty = '1';
       }
+      syncHoloProgress();
 
       // Заметки: показываем начало текста, имя файла вроде idea_2026… ничего не говорит
       document.getElementById('mm-notes-body').innerHTML = `
         ${notesCache.slice(0, 3).map((n) => `
-          <button class="mm-pick clip" style="flex:none;" title="${escapeHtml(n.filename || '')}" onclick="openDrawer('notes')">${escapeHtml((n.content || '').trim().split('\n')[0] || n.filename)}</button>`).join('')
+          <button class="mm-pick clip" title="${escapeHtml(n.filename || '')}" onclick="openDrawer('notes')">${escapeHtml((n.content || '').trim().split('\n')[0] || n.filename)}</button>`).join('')
           || '<p class="muted">Заметок пока нет.</p>'}
         <div class="row">
           <input class="grow" id="mm-quick-idea" type="text" aria-label="Новая идея" placeholder="Записать идею" onkeydown="if(event.key==='Enter') saveQuickIdea()" />
@@ -1797,12 +2161,33 @@
           || '<p class="muted">Активных напоминаний нет.</p>'}`;
 
       renderMindMapAnalogs();
+      renderMissingParts();
 
       if (focusedId) {
         const el = document.getElementById(focusedId);
         el.focus({ preventScroll: true });
         el.setSelectionRange(...caret);
       }
+    }
+
+    // Сколько этапов готово, настолько и напечатана модель этого проекта
+    function syncHoloProgress() {
+      const m = modelsCache.find((x) => modelKey(x) === activeHoloKey);
+      const proj = getActiveProject();
+      const phases = m && proj && m.project_slug === proj.slug ? proj.phases || [] : [];
+      const done = phases.filter((x) => x.done).length;
+      window.novaHolo?.setProgress(phases.length ? done / phases.length : 1);
+      document.getElementById('holoBambuBtn').hidden = !m;
+      document.getElementById('mm-model-note').textContent = !m
+        ? 'Это пример. Попроси Nova собрать деталь или собери её сам'
+        : !/\.(stl|obj)$/i.test(m.filename) ? 'Этот формат здесь не показать, открой его в Bambu Studio'
+        : !phases.length ? projectName(m.project_slug)
+        : done === phases.length ? 'Все этапы готовы, модель напечатана целиком'
+        : `Готово этапов: ${done} из ${phases.length}. Закрывай этапы, и модель допечатается`;
+    }
+
+    function openHoloInBambu() {
+      openModelInBambuByIdx(modelsCache.findIndex((m) => modelKey(m) === activeHoloKey));
     }
 
     function formatPrice(item) {
@@ -1818,8 +2203,8 @@
 
       document.getElementById('mm-analogs-body').innerHTML = `
         <div class="row">
-          <input class="grow" id="mm-analog-query" type="text" aria-label="Деталь для поиска" placeholder="Например: SG90" onkeydown="if(event.key==='Enter') searchAnalogsFromMap()" />
-          <button class="btn" onclick="searchAnalogsFromMap()">Найти на Kaspi</button>
+          <input class="grow" id="mm-analog-query" type="text" aria-label="Деталь для поиска" placeholder="Найти цену: SG90" onkeydown="if(event.key==='Enter') searchAnalogsFromMap()" />
+          <button class="btn" onclick="searchAnalogsFromMap()">На Kaspi</button>
         </div>
         ${picks.map(([label, item]) => `
           <div class="mm-item">
@@ -1833,6 +2218,19 @@
     function searchMissingPart(partIdx) {
       const pt = getActiveProject()?.parts?.[partIdx];
       if (pt) return openPriceSearch(pt.name || '', pt.notes || '');
+    }
+
+    function renderMissingParts() {
+      const lacking = (getActiveProject()?.parts || []).map((pt, i) => ({ pt, i, ...partStock(pt) })).filter((x) => x.missing);
+      const box = document.getElementById('analog-missing');
+      box.replaceChildren();
+      if (!lacking.length) return;
+      box.append(Object.assign(document.createElement('span'), { className: 'muted', textContent: 'Не хватает в проекте:' }));
+      for (const { pt, i, missing } of lacking) {
+        const b = Object.assign(document.createElement('button'), { className: 'btn sm', type: 'button', textContent: `${pt.name}, ${missing} шт.` });
+        b.onclick = () => searchMissingPart(i);
+        box.append(b);
+      }
     }
 
     function searchAnalogsFromMap() {
@@ -1862,7 +2260,7 @@
           body: JSON.stringify({ filename: slugName, content: text }),
         });
         inp.value = '';
-        triggerSupernovaBurst();
+        pulseStar();
         showToast('Идея сохранена в заметки', 'ok');
         await loadMindMapData();
       } catch (e) {
@@ -1941,6 +2339,7 @@
         const el = document.getElementById(id);
         if (el.textContent !== text) el.textContent = text;
       }
+      paintState();
     }
 
     function setRecording(on) {
@@ -2087,16 +2486,12 @@
       const label = document.createElement('span');
       label.textContent = `Покрутить ${model.filename}`;
       card.append(label);
-      const draw = () => window.nova3D.thumbnail(`${model.url}&t=${Date.now()}`).then((src) => {
-        const img = document.createElement('img');
-        img.alt = `Модель ${model.filename}`;
-        img.src = src;
-        card.prepend(img);
+      const img = makeThumb(model, `Модель ${model.filename}`);
+      img.addEventListener('load', () => {
         const scroll = document.getElementById('chatScroll');
         if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 400) scroll.scrollTop = scroll.scrollHeight;
-      }).catch(() => {}); // модель могли удалить: останется кнопка
-      if (window.nova3D) draw();
-      else window.addEventListener('nova3d-ready', draw, { once: true });
+      });
+      card.prepend(img);
       return card;
     }
 
@@ -2151,7 +2546,7 @@
         list.innerHTML = '';
         welcome.classList.remove('hidden');
         container.classList.add('hidden');
-        document.getElementById('coreLastReply').textContent = 'Нажми на звезду и говори или напиши команду внизу';
+        document.getElementById('coreLastReply').textContent = 'Нажми на звезду и говори или напиши, что сделать';
       } else {
         welcome.classList.add('hidden');
         container.classList.remove('hidden');
@@ -2165,7 +2560,7 @@
         }
         if (added) {
           requestAnimationFrame(() => { scroll.scrollTop = scroll.scrollHeight; });
-          triggerSupernovaBurst();
+          pulseStar();
         }
 
         const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
@@ -2257,7 +2652,6 @@
           document.getElementById('denyBtn').disabled = false;
         }
 
-        if (prevBusy !== isBusy) drawMapLinks();
         if (prevBusy && !isBusy) {
           refreshVisibleViewIfIdle();
         }
@@ -2285,8 +2679,9 @@
       inp.value = '';
       stateEpoch++;
       isBusy = true;
+      paintState();
       setControlsDisabled(true);
-      triggerSupernovaBurst();
+      pulseStar();
 
       try {
         await apiRequest('/api/chat', {
@@ -2313,7 +2708,7 @@
       stateEpoch++;
       isBusy = true;
       isListening = true;
-      triggerSupernovaBurst();
+      pulseStar();
       setRecording(true);
       setStatus('Слушаю…', 'pulse');
       setControlsDisabled(true);
@@ -2400,6 +2795,7 @@
           item.innerHTML = `
             <strong>${escapeHtml(p.name || p.slug)}</strong>
             <span class="small muted">${phases.length ? `Готово этапов: ${phases.filter((x) => x.done).length} из ${phases.length}` : 'Этапов пока нет'}</span>
+            ${phases.length ? layersHtml(phases) : ''}
           `;
           listEl.appendChild(item);
         });
@@ -2468,7 +2864,15 @@
             </div>
           </section>
         </div>
+        <div class="project-models" id="project-models"></div>
       `;
+      document.getElementById('project-models').append(...modelsCache.filter((m) => m.project_slug === p.slug).map((m) => {
+        const tile = document.createElement('button');
+        tile.className = 'model-tile';
+        tile.onclick = () => showModel(m);
+        tile.append(makeThumb(m), Object.assign(document.createElement('span'), { className: 'clip', textContent: m.filename, title: m.filename }));
+        return tile;
+      }));
     }
 
     async function uiCreateProject() {
@@ -2519,7 +2923,7 @@
           method: 'POST',
           body: JSON.stringify({ phase_number: phaseNumber, done }),
         });
-        if (done) triggerSupernovaBurst();
+        if (done) pulseStar();
         await loadMindMapData();
         if (activeScreen === 'projects') await loadProjects();
       } catch (e) {
@@ -2742,9 +3146,12 @@
         info.className = 'model-info';
         info.onclick = () => selectModel(idx);
         info.innerHTML = `
-          <div class="model-name clip">${escapeHtml(m.filename)}</div>
-          <div class="small muted clip">${escapeHtml(projectName(m.project_slug))}, ${m.size_kb ?? '?'} КБ</div>
+          <div class="grow">
+            <div class="model-name clip" title="${escapeHtml(m.filename)}">${escapeHtml(m.filename)}</div>
+            <div class="small muted clip">${escapeHtml(projectName(m.project_slug))}</div>
+          </div>
         `;
+        info.prepend(makeThumb(m));
 
         const bambuBtn = document.createElement('button');
         bambuBtn.className = 'btn sm';
@@ -2855,7 +3262,11 @@
         window.nova3D?.previewStl(Uint8Array.from(atob(res.stl), (c) => c.charCodeAt(0)).buffer, part.key);
         showCadNotes([...res.notes, `Пластика уйдёт до ${Math.max(1, res.grams)} г.`]);
       } catch (e) {
-        if (no === partPreviewNo) showCadNotes([e.message]);
+        if (no !== partPreviewNo) return;
+        showCadNotes([e.message]);
+        // Прежнюю модель убираем: она не относится к выбранной детали
+        window.nova3D?.clearPreview(part.key);
+        document.getElementById('viewer-hint').textContent = e.message;
       }
     }
 
@@ -3338,7 +3749,104 @@
     }
 
     /* ============================================================
-       11. ИНИЦИАЛИЗАЦИЯ
+       11. БЫСТРЫЙ ПОИСК (Ctrl+K)
+       ============================================================ */
+    const palette = document.getElementById('palette');
+    const paletteInput = document.getElementById('paletteInput');
+    const paletteList = document.getElementById('paletteList');
+    let paletteItems = [];
+    let paletteAt = 0;
+
+    function paletteCommands() {
+      const go = (name) => () => switchScreen(name);
+      return [
+        ['Главная', 'Раздел', go('overview')], ['Чат', 'Раздел', go('chat')], ['Проекты', 'Раздел', go('projects')],
+        ['3D-модели', 'Раздел', go('cad')], ['Цены на детали', 'Раздел', go('prices')], ['Инвентарь', 'Раздел', go('inventory')],
+        ['Заметки', 'Панель', () => openDrawer('notes', true)], ['Напоминания', 'Панель', () => openDrawer('reminders', true)],
+        ['Компьютер', 'Панель', () => openDrawer('status', true)],
+        ['Новый проект', 'Действие', () => { switchScreen('projects'); toggleNewProject(true); }],
+        ...projectsCache.map((p) => [p.name || p.slug, 'Проект', () => { selectedProjectSlug = p.slug; renderProjectSelect(); switchScreen('projects'); }]),
+        ...modelsCache.map((m) => [m.filename, 'Модель', () => showModel(m)]),
+        ...inventoryCache.map((it) => [it.name || '', `${Number(it.quantity || 0)} шт.${it.location ? `, ${it.location}` : ''}`, () => {
+          switchScreen('inventory');
+          document.getElementById('inv-search').value = it.name || '';
+          renderInventory();
+        }]),
+      ];
+    }
+
+    function renderPalette() {
+      const q = paletteInput.value.trim();
+      const low = q.toLowerCase();
+      paletteItems = paletteCommands().filter(([title]) => title.toLowerCase().includes(low)).slice(0, 40);
+      if (q) paletteItems.push([`Спросить Nova: ${q}`, 'Enter', () => askFromPalette(q)]);
+      paletteAt = 0;
+      paletteList.replaceChildren(...paletteItems.map(([title, kind, run], i) => {
+        const row = document.createElement('div');
+        row.className = 'palette-item';
+        row.id = `palette-${i}`;
+        row.setAttribute('role', 'option');
+        const name = Object.assign(document.createElement('span'), { className: 'clip', textContent: title });
+        const hint = Object.assign(document.createElement('span'), { className: 'small muted', textContent: kind });
+        row.append(name, hint);
+        row.onmousemove = () => paletteAt !== i && markPalette(i);
+        row.onclick = () => runPalette(i);
+        return row;
+      }));
+      markPalette(0);
+    }
+
+    function markPalette(i) {
+      paletteAt = i;
+      [...paletteList.children].forEach((el, n) => el.setAttribute('aria-selected', n === i));
+      paletteInput.setAttribute('aria-activedescendant', `palette-${i}`);
+      paletteList.children[i]?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function runPalette(i) {
+      const item = paletteItems[i];
+      if (!item) return;
+      palette.close();
+      item[2]();
+    }
+
+    function askFromPalette(text) {
+      switchScreen('chat');
+      chatInput.value = text;
+      if (isBusy) showToast('Nova ещё отвечает. Вопрос ждёт в поле ввода');
+      else sendText('chat');
+    }
+
+    function openPalette() {
+      if (palette.open) return palette.close();
+      closeSettings();
+      paletteInput.value = '';
+      renderPalette();
+      palette.showModal();
+      paletteInput.focus();
+    }
+
+    paletteInput.addEventListener('input', renderPalette);
+    paletteInput.addEventListener('keydown', (e) => {
+      const n = paletteItems.length;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (n) markPalette((paletteAt + (e.key === 'ArrowDown' ? 1 : n - 1)) % n);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        runPalette(paletteAt);
+      }
+    });
+    palette.addEventListener('click', (e) => { if (e.target === palette) palette.close(); });
+    // code, а не key: в русской раскладке на этой клавише «л»
+    document.addEventListener('keydown', (e) => {
+      if (e.code !== 'KeyK' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      openPalette();
+    });
+
+    /* ============================================================
+       12. ИНИЦИАЛИЗАЦИЯ
        ============================================================ */
     initMap();
     loadMindMapData();

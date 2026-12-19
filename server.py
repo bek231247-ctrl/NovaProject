@@ -1554,6 +1554,7 @@ def _model_info(slug: str, out_path: Path) -> Dict[str, Any]:
         "filename": out_path.name,
         "path": str(out_path),
         "url": f"/api/models/file?project_slug={q(slug)}&filename={q(out_path.name)}",
+        "modified": out_path.stat().st_mtime_ns // 1_000_000,
     }
 
 
@@ -1569,7 +1570,7 @@ def _save_part(result: parts.Result, name: str, project_slug: str, overwrite: bo
 
 def _show_in_chat(info: Dict[str, Any]) -> None:
     with state_lock:
-        app_state["new_model"] = {k: info[k] for k in ("project_slug", "filename", "url")}
+        app_state["new_model"] = {k: info[k] for k in ("project_slug", "filename", "url", "modified")}
 
 
 def _part_report(result: parts.Result, info: Dict[str, Any], problems: List[str]) -> str:
@@ -3124,6 +3125,7 @@ def api_list_models(project_slug: str = "") -> Dict[str, Any]:
                         "project_slug": slug,
                         "filename": f.name,
                         "size_kb": round(f.stat().st_size / 1024, 1),
+                        "modified": f.stat().st_mtime_ns // 1_000_000,
                         "url": f"/api/models/file?project_slug={urllib.parse.quote(slug)}&filename={urllib.parse.quote(f.name)}",
                     }
                 )

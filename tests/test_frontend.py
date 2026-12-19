@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BASE = "http://127.0.0.1:8099"
 XSS = '<img src=x onerror="window.__x=1">'
 CYLINDER = trimesh.creation.cylinder(radius=30, height=25, sections=48).export(file_type="stl")
-MESHES = "(() => { let n = 0; nova3D._scene.traverse(o => { if (o.isMesh) n++; }); return n; })()"
+MESHES = "(() => { let n = 0; nova3D._scene.traverse(o => { if (o.isMesh && !o.userData.stage) n++; }); return n; })()"
 DOWNLOAD = 'button:text-is("Скачать")'
 # Тесту нужен доступ к сцене и отметка, что опоздавший ответ дошёл до обработчика
 HOOKS = {
@@ -251,7 +251,7 @@ def test_no_html_injection(nova):
     n = nova(xss=True)
     shown = "id => document.getElementById(id).textContent.includes('<img src=x')"
     screens = {
-        "overview": ["mm-brief-body", "mm-plan-body", "mm-parts-body", "mm-notes-body", "mm-telemetry-body", "mm-files-body"],
+        "overview": ["mm-brief-body", "mm-plan-body", "mm-parts-body", "mm-notes-body", "mm-telemetry-body", "mm-holo-label"],
         "chat": ["messagesList"],
         "projects": ["projects-list", "project-detail"],
         "inventory": ["inv-tbody"],
@@ -300,13 +300,46 @@ def test_map_card_drag_and_reset(nova):
     head = n.page.locator("#node-notes .mm-head h3").bounding_box()
     n.page.mouse.move(head["x"] + 5, head["y"] + 5)
     n.page.mouse.down()
-    n.page.mouse.move(head["x"] + 45, head["y"] - 25)
+    n.page.mouse.move(head["x"] - 35, head["y"] - 25)
     n.page.mouse.up()
     moved = n.page.locator("#node-notes").bounding_box()
-    assert (round(moved["x"] - home["x"]), round(moved["y"] - home["y"])) == (40, -30)
+    assert (round(moved["x"] - home["x"]), round(moved["y"] - home["y"])) == (-40, -30)
     n.page.click("#mapReset")
     assert n.page.locator("#node-notes").bounding_box() == home
     assert n.page.is_hidden("#mapReset")
+
+
+def test_model_prints_as_phases_are_done(nova):
+    n = nova()
+    n.page.wait_for_function("document.getElementById('mm-model-note').textContent.startsWith('Готово этапов: 0 из 1')")
+    n.page.evaluate("projectsCache[0].phases[0].done = true; renderMindMapNodes()")
+    assert n.page.inner_text("#mm-model-note") == "Все этапы готовы, модель напечатана целиком"
+
+
+def test_filament_color_is_remembered(nova):
+    n = nova()
+    n.page.wait_for_selector(".thumb-btn img[src]")
+    before = n.page.get_attribute(".thumb-btn img", "src")
+    n.page.click("#node-files [title='Мятный пластик']")
+    n.page.wait_for_function("old => document.querySelector('.thumb-btn img').src !== old", arg=before)
+    n.page.reload()
+    assert n.page.evaluate("document.documentElement.style.getPropertyValue('--filament')") == "#62dcb4"
+    assert n.page.get_attribute("#node-files [title='Мятный пластик']", "aria-pressed") == "true"
+
+
+def test_quick_search_opens_and_asks(nova):
+    n = nova(xss=True)
+    n.page.wait_for_selector("#mm-files-body .mm-item")
+    n.page.keyboard.press("Control+KeyK")
+    n.page.keyboard.type("инвент")
+    n.page.keyboard.press("Enter")
+    n.page.wait_for_selector("#screen-inventory.active")
+    n.page.keyboard.press("Control+KeyK")
+    assert n.page.locator("#paletteList img").count() == 0
+    n.page.keyboard.type("какой резистор нужен")
+    n.page.keyboard.press("Enter")
+    n.wait_calls("POST", "/api/chat")
+    assert json.loads(next(b for m, p, b in n.log if p == "/api/chat"))["message"] == "какой резистор нужен"
 
 
 def test_reply_is_shown_while_it_is_written(nova):
