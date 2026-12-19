@@ -1,0 +1,251 @@
+"""Фронтенд в headless Chromium с подменённым API: настоящий сервер и данные не нужны."""
+import io
+import json
+import re
+import time
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+import trimesh
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+BASE = "http://127.0.0.1:8099"
+XSS = '<img src=x onerror="window.__x=1">'
+CYLINDER = trimesh.creation.cylinder(radius=30, height=25, sections=48).export(file_type="stl")
+MESHES = "(() => { let n = 0; nova3D._scene.traverse(o => { if (o.isMesh) n++; }); return n; })()"
+DOWNLOAD = 'button:text-is("Скачать")'
+# Тесту нужен доступ к сцене и отметка, что опоздавший ответ дошёл до обработчика
+HOOKS = {
+    "window.nova3D = {": "window.nova3D = { _scene: scene,",
+    "if (token !== loadToken) return geometry.dispose();": "if (token !== loadToken) { window.__late = 1; return geometry.dispose(); }",
+}
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        yield b
+        b.close()
+
+
+class Nova:
+    def __init__(self, browser, xss=False, accept=True, **ctx):
+        self.log, self.errors, self.dialogs, self.held = [], [], [], []
+        self.busy, self.hold = 0, None
+        self.v = (lambda s: s + XSS) if xss else (lambda s: s)
+        self.ctx = browser.new_context(accept_downloads=True, **ctx)
+        self.page = self.ctx.new_page()
+        self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+        self.page.on("dialog", lambda d: (self.dialogs.append(d.message), d.accept() if accept else d.dismiss()))
+        self.page.route("**/*", self.handle)
+        self.page.goto(BASE + "/")
+        self.page.wait_for_function("window.nova3D && window.novaHolo")
+
+    def count(self, method, path):
+        return sum((m, p) == (method, path) for m, p, _ in self.log)
+
+    def wait_calls(self, method, path, more_than=0):
+        deadline = time.monotonic() + 8
+        while self.count(method, path) <= more_than:
+            assert time.monotonic() < deadline, f"нет запроса {method} {path}"
+            self.page.wait_for_timeout(20)
+
+    def open_cad(self):
+        self.page.evaluate("switchScreen('cad')")
+        self.page.wait_for_function(MESHES + " === 1")
+
+    def model(self, name):
+        return {"project_slug": "p1", "filename": name, "size_kb": 1, "url": f"/api/models/file?project_slug=p1&filename={name}"}
+
+    def handle(self, route):
+        req, url = route.request, urlparse(route.request.url)
+        path, v = url.path, self.v
+        self.log.append((req.method, path, req.post_data))
+        if url.netloc != "127.0.0.1:8099":
+            self.errors.append(f"внешний запрос: {req.url}")
+            return route.abort()
+        if path == "/":
+            html = (ROOT / "index.html").read_text(encoding="utf-8")
+            for old, new in HOOKS.items():
+                assert html.count(old) == 1, old
+                html = html.replace(old, new)
+            return route.fulfill(body=html, content_type="text/html; charset=utf-8")
+        if path.startswith("/static/"):
+            return route.fulfill(path=ROOT / path.lstrip("/"), content_type="text/javascript")
+        if path == "/api/models/file":
+            if parse_qs(url.query)["filename"][0] == self.hold:
+                return self.held.append(route)
+            return route.fulfill(body=CYLINDER, content_type="application/octet-stream")
+        offer = {"store": v("K"), "title": v("T"), "price": 1, "currency": v("q"), "delivery_text": v("d"), "url": "javascript:alert(1)", "rating": v("5"), "delivery_days": 1}
+        out = {"ok": True}
+        if path == "/api/state":
+            self.busy = max(0, self.busy - 1)
+            out = {"assistant_name": "Nova", "busy": self.busy > 0, "listening": False, "status_text": v("s"), "tts_enabled": False, "tts_voice": v("Pavel"), "stt_provider": "auto", "mic_seconds": 5, "pending_confirmation": None, "chat_log": [{"id": "1", "role": "assistant", "text": v("hi"), "time": "1"}]}
+        elif path == "/api/chat":
+            self.busy = 3
+        elif path == "/api/projects":
+            out = {"projects": [{"slug": "p1", "name": v("P"), "brief": v("b"), "phases": [{"title": v("t"), "done": False}], "parts": [{"name": v("ESP"), "quantity": 1, "notes": v("n"), "have": 0}]}]}
+        elif path == "/api/inventory":
+            out = {"items": [{"name": v("i"), "quantity": 1, "location": v("l"), "notes": v("n")}]}
+        elif path == "/api/models":
+            out = {"models": [self.model(v("a.stl")), self.model("b.stl")], "bambu_available": True}
+        elif path == "/api/notes":
+            out = {"notes": [{"filename": v("n.txt"), "content": v("c")}]}
+        elif path == "/api/reminders":
+            out = {"reminders": [{"id": "1", "due_at": "1", "text": v("r")}]}
+        elif path == "/api/status":
+            out = {"status": v("st")}
+        elif path == "/api/models/generate":
+            if not json.loads(req.post_data)["overwrite"]:
+                return route.fulfill(status=409, json={"detail": "Модель уже есть."})
+            out = {"ok": True, "project_slug": "p1", "filename": "b.stl"}
+        elif path == "/api/analogs/search":
+            out = {"query": "q", "items": [offer], "best_price": offer, "fastest_delivery": offer, "store_links": [{"name": v("K"), "url": "javascript:1"}], "warnings": [v("w")]}
+        elif path == "/api/analogs":
+            out = {"entries": [{"heading": v("SG90"), "lines": [v("- [t](javascript:1) и [Kaspi](https://kaspi.kz/x)")]}]}
+        route.fulfill(json=out)
+
+
+@pytest.fixture
+def nova(browser):
+    opened = []
+
+    def start(**kw):
+        opened.append(Nova(browser, **kw))
+        return opened[-1]
+
+    yield start
+    for n in opened:
+        n.ctx.close()
+        assert n.errors == []
+
+
+def load_stl(download):
+    return trimesh.load(io.BytesIO(Path(download.path()).read_bytes()), file_type="stl")
+
+
+def test_hologram_shows_model_on_start(nova):
+    n = nova()
+    n.page.wait_for_function("document.getElementById('mm-holo-label').textContent === 'a.stl'")
+    n.wait_calls("GET", "/api/models/file")
+
+
+def test_map_refreshes_while_command_input_focused(nova):
+    n = nova()
+    n.page.wait_for_selector("#mm-files-body .mm-item")
+    before = n.count("GET", "/api/projects")
+    n.page.fill("#hudChatInput", "x")
+    n.page.press("#hudChatInput", "Enter")
+    n.wait_calls("GET", "/api/projects", before)
+
+
+def test_typing_survives_map_refresh(nova):
+    n = nova()
+    n.page.fill("#mm-quick-idea", "идея")
+    n.page.evaluate("document.getElementById('mm-quick-idea').setSelectionRange(2, 2); renderMindMapNodes()")
+    state = n.page.evaluate("(({ id, value, selectionStart }) => [id, value, selectionStart])(document.activeElement)")
+    assert state == ["mm-quick-idea", "идея", 2]
+
+
+def test_late_model_is_dropped(nova):
+    n = nova()
+    n.open_cad()
+    n.hold = "a.stl"
+    n.page.evaluate("selectModel(0); selectModel(1)")
+    n.page.wait_for_function(MESHES + " === 1")
+    assert n.held
+    for route in n.held:
+        route.fulfill(body=CYLINDER, content_type="application/octet-stream")
+    n.page.wait_for_function("window.__late")
+    assert n.page.evaluate(MESHES) == 1
+
+
+def test_saved_model_downloads_untouched(nova):
+    n = nova()
+    n.open_cad()
+    with n.page.expect_download() as info:
+        n.page.click(DOWNLOAD)
+    # Байты здесь не проверить: Playwright отменяет скачивание подменённых ответов
+    assert info.value.suggested_filename == "a.stl"
+    assert info.value.url == f"{BASE}{n.model('a.stl')['url']}"
+    # Экспорт из сцены тоже не смещает модель и ставит её на стол
+    with n.page.expect_download() as info:
+        n.page.evaluate("nova3D.exportCurrentSTL('x')")
+    assert load_stl(info.value).bounds.round(1).tolist() == [[-30, -30, 0], [30, 30, 25]]
+
+
+@pytest.mark.parametrize("shape", ["enclosure", "bracket", "box", "cylinder", "tube"])
+def test_preview_export_matches_server_shape(nova, srv, shape):
+    n = nova()
+    n.open_cad()
+    if shape == "enclosure":  # уже выбрана в форме, событие change не придёт
+        n.page.evaluate("onCadParamChange()")
+    n.page.select_option("#cad-shape", shape)
+    with n.page.expect_download() as info:
+        n.page.click(DOWNLOAD)
+    got = load_stl(info.value)
+    want = trimesh.load(srv._build_trimesh_model("x", shape=shape)["path"])
+    assert got.is_watertight and len(got.split(only_watertight=False)) == 1
+    assert got.volume == pytest.approx(want.volume, rel=0.005)
+    assert got.bounds.ravel() == pytest.approx(want.bounds.ravel(), abs=0.2)
+    assert got.center_mass == pytest.approx(want.center_mass, abs=0.2)
+
+
+def test_save_asks_before_replacing(nova):
+    n = nova()
+    n.open_cad()
+    n.page.click("text=Сохранить в проект")
+    n.page.wait_for_function("activeModel && activeModel.filename === 'b.stl'")
+    assert n.dialogs == ["Модель уже есть. Заменить её?"]
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_deletes_ask_first(nova, accept):
+    n = nova(accept=accept)
+    n.page.evaluate("loadMindMapData()")
+    n.page.evaluate("uiDeleteProject()")
+    n.page.evaluate("stepInventory(0, -1)")
+    n.page.evaluate("deleteNote(0)")
+    assert len(n.dialogs) == 3
+    sent = [n.count("DELETE", "/api/projects/p1"), n.count("POST", "/api/inventory"), n.count("DELETE", "/api/notes/n.txt")]
+    assert sent == [int(accept)] * 3
+
+
+def test_no_html_injection(nova):
+    n = nova(xss=True)
+    shown = "id => document.getElementById(id).textContent.includes('<img src=x')"
+    screens = {
+        "overview": ["mm-brief-body", "mm-plan-body", "mm-parts-body", "mm-notes-body", "mm-telemetry-body", "mm-files-body"],
+        "chat": ["messagesList"],
+        "projects": ["projects-list", "project-detail"],
+        "inventory": ["inv-tbody"],
+        "cad": ["models-list"],
+    }
+    for screen, ids in screens.items():
+        n.page.evaluate("s => switchScreen(s)", screen)
+        for el in ids:
+            n.page.wait_for_function(shown, arg=el)
+    for drawer in ["notes", "reminders", "status"]:
+        n.page.evaluate("d => openDrawer(d)", drawer)
+        n.page.wait_for_function(shown, arg="drawer-body")
+    n.page.evaluate("document.getElementById('analog-part').value = 'q'; searchAnalogsLive()")
+    n.page.wait_for_function(shown, arg="analog-results")
+    n.page.wait_for_function(shown, arg="mm-analogs-body")
+    assert n.page.evaluate("document.querySelectorAll('img[src=x]').length") == 0
+    assert n.page.evaluate("window.__x || 0") == 0
+    assert n.page.evaluate("[...document.querySelectorAll('a')].filter(a => a.href.startsWith('javascript')).length") == 0
+
+
+def test_reduced_motion_still_renders(nova):
+    n = nova(reduced_motion="reduce")
+    n.page.wait_for_function("document.getElementById('mm-holo-label').textContent === 'a.stl'")
+
+
+def test_frontend_calls_only_existing_routes(srv):
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    used = set(re.findall(r"/api/[a-z-]+(?:/[a-z-]+)?", html))
+    known = {re.sub(r"/\{.*", "", r.path) for r in srv.app.routes}
+    assert used <= known

@@ -1,5 +1,6 @@
 import ctypes
 import json
+import mimetypes
 import os
 import queue
 import re
@@ -21,6 +22,7 @@ import psutil
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -1395,6 +1397,39 @@ def _resolve_model_file(project_slug: str, filename: str) -> Optional[Path]:
     return target
 
 
+# Обе функции повторены в index.html (enclosureSolid, bracketSolid) для живого предпросмотра
+def _enclosure_solid(w: float, d: float, h: float, t: float) -> Tuple[List[Any], List[Any]]:
+    """Открытый сверху корпус одним замкнутым телом."""
+
+    def ring(hw: float, hd: float, z: float) -> List[Any]:
+        return [(-hw, -hd, z), (hw, -hd, z), (hw, hd, z), (-hw, hd, z)]
+
+    verts = (
+        ring(w / 2, d / 2, 0) + ring(w / 2, d / 2, h)
+        + ring(w / 2 - t, d / 2 - t, h) + ring(w / 2 - t, d / 2 - t, t)
+    )
+    faces = [(0, 2, 1), (0, 3, 2), (12, 13, 14), (12, 14, 15)]
+    for base in (0, 4, 8):  # наружные стенки, верхний торец, внутренние стенки
+        for i in range(4):
+            j = (i + 1) % 4
+            faces += [(base + i, base + j, base + 4 + j), (base + i, base + 4 + j, base + 4 + i)]
+    return verts, faces
+
+
+def _bracket_solid(w: float, d: float, h: float, t: float) -> Tuple[List[Any], List[Any]]:
+    """Г-образный профиль, вытянутый по ширине, одним замкнутым телом."""
+    y0, y1 = -d / 2, d / 2
+    profile = [(y0, 0), (y1, 0), (y1, t), (y0 + t, t), (y0 + t, h), (y0, h)]
+    verts = [(x, y, z) for x in (-w / 2, w / 2) for y, z in profile]
+    faces = []
+    for i in range(1, 5):
+        faces += [(0, i + 1, i), (6, 6 + i, 7 + i)]
+    for i in range(6):
+        j = (i + 1) % 6
+        faces += [(i, j, 6 + j), (i, 6 + j, 6 + i)]
+    return verts, faces
+
+
 def _build_trimesh_model(
     name: str,
     project_slug: str = "_general",
@@ -1403,6 +1438,7 @@ def _build_trimesh_model(
     depth: float = 40.0,
     height: float = 25.0,
     wall: float = 2.5,
+    overwrite: bool = False,
 ) -> Dict[str, Any]:
     """Генерирует 3D-модель (.stl) через trimesh без внешних булевых движков."""
     try:
@@ -1416,34 +1452,32 @@ def _build_trimesh_model(
     wall_t = max(0.8, min(min(w, d, h) / 3.0, float(wall)))
 
     safe_base = re.sub(r"[^a-zA-Z0-9а-яА-ЯёЁ_-]+", "_", (name or "").strip()).strip("_") or "detail"
+    if safe_base.upper() in WINDOWS_RESERVED_NAMES:
+        safe_base = f"{safe_base}_model"
     slug = _writable_slug(project_slug)
 
     filename = f"{safe_base}.stl"
     models_dir = _get_models_dir(slug, create=True)
     out_path = models_dir / filename
 
+    if out_path.exists() and not overwrite:
+        raise FileExistsError(f"Модель «{filename}» уже есть в папке {slug}.")
+
+    # Все формы стоят на столе слайсера: нижняя грань на Z=0
     shape_key = (shape or "enclosure").strip().lower()
+    lift = [0, 0, h / 2]
     if shape_key == "cylinder":
-        mesh = trimesh.creation.cylinder(radius=w / 2.0, height=h, sections=48)
+        mesh = trimesh.creation.cylinder(radius=w / 2.0, height=h, sections=48).apply_translation(lift)
     elif shape_key == "tube":
         r_max = w / 2.0
         r_min = max(1.0, r_max - wall_t)
-        mesh = trimesh.creation.annulus(r_min=r_min, r_max=r_max, height=h, sections=48)
+        mesh = trimesh.creation.annulus(r_min=r_min, r_max=r_max, height=h, sections=48).apply_translation(lift)
     elif shape_key == "enclosure":
-        parts = [
-            trimesh.creation.box(extents=[w, d, wall_t]).apply_translation([0, 0, wall_t / 2]),
-            trimesh.creation.box(extents=[w, wall_t, h]).apply_translation([0, (d - wall_t) / 2, h / 2]),
-            trimesh.creation.box(extents=[w, wall_t, h]).apply_translation([0, -(d - wall_t) / 2, h / 2]),
-            trimesh.creation.box(extents=[wall_t, d - 2 * wall_t, h]).apply_translation([(w - wall_t) / 2, 0, h / 2]),
-            trimesh.creation.box(extents=[wall_t, d - 2 * wall_t, h]).apply_translation([-(w - wall_t) / 2, 0, h / 2]),
-        ]
-        mesh = trimesh.util.concatenate(parts)
+        mesh = trimesh.Trimesh(*_enclosure_solid(w, d, h, wall_t), process=False)
     elif shape_key == "bracket":
-        base_plate = trimesh.creation.box(extents=[w, d, wall_t]).apply_translation([0, 0, wall_t / 2])
-        upright = trimesh.creation.box(extents=[w, wall_t, h]).apply_translation([0, -(d - wall_t) / 2, h / 2])
-        mesh = trimesh.util.concatenate([base_plate, upright])
+        mesh = trimesh.Trimesh(*_bracket_solid(w, d, h, wall_t), process=False)
     else:
-        mesh = trimesh.creation.box(extents=[w, d, h])
+        mesh = trimesh.creation.box(extents=[w, d, h]).apply_translation(lift)
 
     mesh.export(str(out_path))
     return {
@@ -1493,7 +1527,13 @@ def generate_3d_model(
 ) -> str:
     """Генерирует параметрическую 3D-модель (.stl) в папке проекта (формы: enclosure, box, cylinder, tube, bracket)."""
     try:
-        res = _build_trimesh_model(name, _slug_from_model(project_slug), shape, width, depth, height, wall)
+        args = (name, _slug_from_model(project_slug), shape, width, depth, height, wall)
+        try:
+            res = _build_trimesh_model(*args)
+        except FileExistsError as e:
+            if not ask_confirmation(f"{e} Заменить её"):
+                return "Создание 3D-модели отменено: файл с таким именем уже есть."
+            res = _build_trimesh_model(*args, overwrite=True)
         return (
             f"Собрал 3D-модель {res['filename']} ({shape}, {width}×{depth}×{height} мм) "
             f"в папке {res['project_slug']}/models. Открой вкладку «3D и аналоги», чтобы покрутить её или запустить в Bambu Studio."
@@ -2142,6 +2182,7 @@ class ModelGenerateRequest(BaseModel):
     depth: float = 40.0
     height: float = 25.0
     wall: float = 2.5
+    overwrite: bool = False
 
 
 class OpenBambuRequest(BaseModel):
@@ -2164,6 +2205,11 @@ class AnalogSearchRequest(BaseModel):
     part_name: str
     specs: str = ""
     project_slug: str = "_general"
+
+
+# В реестре Windows .js иногда записан как text/plain, и браузер отказывается грузить модули
+mimetypes.add_type("text/javascript", ".js")
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 
 # === БАЗОВЫЕ МАРШРУТЫ И ЧАТ ===
@@ -2603,7 +2649,10 @@ def api_generate_model(req: ModelGenerateRequest) -> Dict[str, Any]:
             depth=req.depth,
             height=req.height,
             wall=req.wall,
+            overwrite=req.overwrite,
         )
+    except FileExistsError as e:
+        raise HTTPException(status_code=409, detail=str(e))
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e))
     except Exception as e:

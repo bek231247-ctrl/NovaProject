@@ -12,8 +12,8 @@
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        "three": "/static/three/three.module.min.js",
+        "three/addons/": "/static/three/addons/"
       }
     }
   </script>
@@ -1607,6 +1607,9 @@
     .toast.error { border-color: var(--danger); color: #fecaca; }
     .toast.ok { border-color: var(--ok); }
 
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
     @keyframes dotBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
     @keyframes sparkPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.84) rotate(18deg); } }
     @keyframes slowOrbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
@@ -2159,9 +2162,10 @@
                     <input id="cad-wall" type="number" value="2.5" step="0.5" min="0.8" max="50" oninput="onCadParamChange()" />
                   </div>
                 </div>
-                <button class="btn primary" style="width:100%; margin-top:11px;" onclick="downloadCurrentModel()">
-                  Скачать 3D модель
-                </button>
+                <div style="display:flex; gap:8px; margin-top:11px;">
+                  <button class="btn primary" style="flex:1;" onclick="saveCurrentModel()">Сохранить в проект</button>
+                  <button class="btn" style="flex:1;" onclick="downloadCurrentModel()" title="Скачать модель, которая сейчас на экране">Скачать</button>
+                </div>
               </div>
 
               <div class="card">
@@ -2280,6 +2284,7 @@
     let currentObject = null;
     let wireframeMode = false;
     let lastPreviewShape = null;
+    let loadToken = 0; // номер последней загрузки: ответы прежних отбрасываются
 
     const stlLoader = new STLLoader();
     const objLoader = new OBJLoader();
@@ -2292,6 +2297,62 @@
         roughness: 0.36,
         wireframe: wireframeMode,
       });
+    }
+
+    // Те же тела, что _enclosure_solid и _bracket_solid в server.py (ось Z вверх)
+    function enclosureSolid(w, d, h, t) {
+      const ring = (hw, hd, z) => [[-hw, -hd, z], [hw, -hd, z], [hw, hd, z], [-hw, hd, z]];
+      const verts = [
+        ...ring(w / 2, d / 2, 0), ...ring(w / 2, d / 2, h),
+        ...ring(w / 2 - t, d / 2 - t, h), ...ring(w / 2 - t, d / 2 - t, t),
+      ];
+      const faces = [[0, 2, 1], [0, 3, 2], [12, 13, 14], [12, 14, 15]];
+      for (const base of [0, 4, 8]) {
+        for (let i = 0; i < 4; i++) {
+          const j = (i + 1) % 4;
+          faces.push([base + i, base + j, base + 4 + j], [base + i, base + 4 + j, base + 4 + i]);
+        }
+      }
+      return { verts, faces };
+    }
+
+    function bracketSolid(w, d, h, t) {
+      const y0 = -d / 2, y1 = d / 2;
+      const profile = [[y0, 0], [y1, 0], [y1, t], [y0 + t, t], [y0 + t, h], [y0, h]];
+      const verts = [-w / 2, w / 2].flatMap((x) => profile.map(([y, z]) => [x, y, z]));
+      const faces = [];
+      for (let i = 1; i < 5; i++) faces.push([0, i + 1, i], [6, 6 + i, 7 + i]);
+      for (let i = 0; i < 6; i++) {
+        const j = (i + 1) % 6;
+        faces.push([i, j, 6 + j], [i, 6 + j, 6 + i]);
+      }
+      return { verts, faces };
+    }
+
+    function tubeSolid(rMax, rMin, h, n = 48) {
+      const ring = (r, z) => Array.from({ length: n }, (_, i) => {
+        const a = (Math.PI * 2 * i) / n;
+        return [Math.cos(a) * r, Math.sin(a) * r, z];
+      });
+      const verts = [...ring(rMax, 0), ...ring(rMax, h), ...ring(rMin, h), ...ring(rMin, 0)];
+      const faces = [];
+      for (let k = 0; k < 4; k++) {
+        const lo = k * n, hi = ((k + 1) % 4) * n;
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n;
+          faces.push([lo + i, lo + j, hi + j], [lo + i, hi + j, hi + i]);
+        }
+      }
+      return { verts, faces };
+    }
+
+    function solidGeometry({ verts, faces }) {
+      const geometry = new THREE.BufferGeometry();
+      const positions = faces.flatMap((f) => f.flatMap((i) => verts[i]));
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.rotateX(-Math.PI / 2);
+      geometry.computeVertexNormals();
+      return geometry;
     }
 
     function buildParametricGroup({ shape, width, depth, height, wall }, mat) {
@@ -2310,39 +2371,11 @@
       } else if (s === 'tube') {
         const rMax = w / 2;
         const rMin = Math.max(1, rMax - wt);
-        const outer = new THREE.Shape();
-        outer.absarc(0, 0, rMax, 0, Math.PI * 2, false);
-        const hole = new THREE.Path();
-        hole.absarc(0, 0, rMin, 0, Math.PI * 2, true);
-        outer.holes.push(hole);
-        const geom = new THREE.ExtrudeGeometry(outer, { depth: h, bevelEnabled: false, curveSegments: 48 });
-        geom.rotateX(-Math.PI / 2);
-        const mesh = new THREE.Mesh(geom, mat);
-        group.add(mesh);
+        group.add(new THREE.Mesh(solidGeometry(tubeSolid(rMax, rMin, h)), mat));
       } else if (s === 'enclosure') {
-        const bottom = new THREE.Mesh(new THREE.BoxGeometry(w, wt, d), mat);
-        bottom.position.set(0, wt / 2, 0);
-
-        const front = new THREE.Mesh(new THREE.BoxGeometry(w, h, wt), mat);
-        front.position.set(0, h / 2, (d - wt) / 2);
-
-        const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, wt), mat);
-        back.position.set(0, h / 2, -(d - wt) / 2);
-
-        const innerD = Math.max(0.5, d - 2 * wt);
-        const right = new THREE.Mesh(new THREE.BoxGeometry(wt, h, innerD), mat);
-        right.position.set((w - wt) / 2, h / 2, 0);
-
-        const left = new THREE.Mesh(new THREE.BoxGeometry(wt, h, innerD), mat);
-        left.position.set(-(w - wt) / 2, h / 2, 0);
-
-        group.add(bottom, front, back, right, left);
+        group.add(new THREE.Mesh(solidGeometry(enclosureSolid(w, d, h, wt)), mat));
       } else if (s === 'bracket') {
-        const base = new THREE.Mesh(new THREE.BoxGeometry(w, wt, d), mat);
-        base.position.set(0, wt / 2, 0);
-        const upright = new THREE.Mesh(new THREE.BoxGeometry(w, h, wt), mat);
-        upright.position.set(0, h / 2, -(d - wt) / 2);
-        group.add(base, upright);
+        group.add(new THREE.Mesh(solidGeometry(bracketSolid(w, d, h, wt)), mat));
       } else {
         const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
         box.position.y = h / 2;
@@ -2400,6 +2433,7 @@
     function updateParametricPreview(params, forceFit = false) {
       const shouldFit = forceFit || !currentObject || lastPreviewShape !== params.shape;
       lastPreviewShape = params.shape;
+      loadToken++;
       clearCurrent();
       const group = buildParametricGroup(params, makeStandardMat());
       currentObject = group;
@@ -2414,9 +2448,10 @@
     function exportCurrentSTL(filename = 'model.stl') {
       if (!currentObject) return false;
       const safeName = filename.toLowerCase().endsWith('.stl') ? filename : `${filename}.stl`;
-      // Поворачиваем обратно в Z-up (стандарт для слайсеров вроде Bambu Studio)
-      const clone = currentObject.clone(true);
-      clone.rotation.x += Math.PI / 2;
+      // Поворачиваем в Z-up (стандарт слайсеров) вместе со сдвигом объекта в сцене
+      const clone = new THREE.Group();
+      clone.rotation.x = Math.PI / 2;
+      clone.add(currentObject.clone(true));
       clone.updateMatrixWorld(true);
       const stlBinary = stlExporter.parse(clone, { binary: true });
       const blob = new Blob([stlBinary], { type: 'application/octet-stream' });
@@ -2432,18 +2467,21 @@
     }
 
     function loadModelUrl(url, filename) {
+      const token = ++loadToken;
       clearCurrent();
       lastPreviewShape = null;
       const ext = filename.toLowerCase().split('.').pop();
       const mat = makeStandardMat();
 
       const onError = (err) => {
+        if (token !== loadToken) return;
         console.error(err);
         window.showToast?.('Не удалось загрузить 3D-модель в сцену', 'error');
       };
 
       if (ext === 'stl') {
         stlLoader.load(url, (geometry) => {
+          if (token !== loadToken) return geometry.dispose();
           geometry.computeVertexNormals();
           geometry.rotateX(-Math.PI / 2);
           const mesh = new THREE.Mesh(geometry, mat);
@@ -2453,6 +2491,7 @@
         }, undefined, onError);
       } else if (ext === 'obj') {
         objLoader.load(url, (group) => {
+          if (token !== loadToken) return;
           group.traverse((child) => {
             if (child.isMesh) child.material = mat;
           });
@@ -2518,6 +2557,7 @@
     holoScene.add(holoRing);
 
     let holoCurrent = null;
+    let holoToken = 0;
 
     function clearHolo() {
       if (!holoCurrent) return;
@@ -2579,6 +2619,7 @@
     }
 
     function showHoloPlaceholder() {
+      holoToken++;
       clearHolo();
       const preview = buildParametricGroup(
         { shape: 'enclosure', width: 60, depth: 36, height: 24, wall: 3 },
@@ -2600,6 +2641,8 @@
 
     function loadHoloModelUrl(url, filename) {
       if (!holoRenderer) return;
+      const token = ++holoToken;
+      const onHoloError = () => { if (token === holoToken) showHoloPlaceholder(); };
       const ext = (filename || '').toLowerCase().split('.').pop();
       const lbl = document.getElementById('mm-holo-label');
       if (lbl) lbl.textContent = filename || 'HOLO 3D';
@@ -2608,6 +2651,7 @@
         stlLoader.load(
           url,
           (geometry) => {
+            if (token !== holoToken) return geometry.dispose();
             geometry.computeVertexNormals();
             geometry.rotateX(-Math.PI / 2);
             clearHolo();
@@ -2616,12 +2660,13 @@
             holoPivot.add(holoCurrent);
           },
           undefined,
-          () => showHoloPlaceholder()
+          onHoloError
         );
       } else if (ext === 'obj') {
         objLoader.load(
           url,
           (group) => {
+            if (token !== holoToken) return;
             clearHolo();
             const holoGroup = new THREE.Group();
             group.traverse((child) => {
@@ -2633,7 +2678,7 @@
             holoPivot.add(holoCurrent);
           },
           undefined,
-          () => showHoloPlaceholder()
+          onHoloError
         );
       } else {
         showHoloPlaceholder();
@@ -2642,13 +2687,17 @@
 
     showHoloPlaceholder();
 
+    const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
     (function animate(ts) {
       requestAnimationFrame(animate);
-      controls.update();
-      renderer.render(scene, camera);
-
-      if (holoRenderer) {
-        const t = ts * 0.001;
+      // offsetParent пуст, когда экран скрыт: такие сцены не рисуем
+      if (container.offsetParent) {
+        controls.update();
+        renderer.render(scene, camera);
+      }
+      if (holoRenderer && holoCanvas.offsetParent) {
+        const t = calmMotion.matches ? 1 : ts * 0.001;
         holoPivot.rotation.y = t * 0.65;
         holoPivot.position.y = Math.sin(t * 2.1) * 0.06;
         holoRing.rotation.z = -t * 0.4;
@@ -2668,6 +2717,7 @@
       loadModelUrl: loadHoloModelUrl,
       showPlaceholder: showHoloPlaceholder,
     };
+    window.dispatchEvent(new Event('nova3d-ready'));
   </script>
 
   <!-- ЛОГИКА ПРИЛОЖЕНИЯ, ЗВЁЗДНЫЙ ФОН, ЯДРО СВЕРХНОВОЙ И MIND-MAP -->
@@ -2749,6 +2799,24 @@
       shockwaves.push({ r: 24, alpha: 0.95 });
     }
 
+    const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+    function findModelIndex(model) {
+      return modelsCache.findIndex((m) => m.filename === model.filename && m.project_slug === model.project_slug);
+    }
+
+    function showHolo(m) {
+      window.novaHolo?.loadModelUrl(m.url + (m.url.includes('?') ? '&' : '?') + 't=' + Date.now(), m.filename);
+    }
+
+    // Данные часто приходят раньше Three.js: показываем выбранное, когда модуль готов
+    window.addEventListener('nova3d-ready', () => {
+      const holo = modelsCache.find((m) => `${m.project_slug}/${m.filename}` === activeHoloKey);
+      if (holo) showHolo(holo);
+      if (activeModel) selectModel(findModelIndex(activeModel));
+      else if (isParametricPreview) onCadParamChange(true);
+    });
+
     function viewerToggleWireframe() {
       if (window.nova3D) window.nova3D.toggleWireframe();
       else showToast('3D-вьювер ещё загружается...', 'error');
@@ -2804,7 +2872,10 @@
         }));
       }
 
-      window.addEventListener('resize', resize);
+      window.addEventListener('resize', () => {
+        resize();
+        if (calmMotion.matches) requestAnimationFrame(tick);
+      });
       resize();
 
       function tick(ts) {
@@ -2833,6 +2904,8 @@
             ctx.fill();
           }
         }
+
+        if (calmMotion.matches) return; // один неподвижный кадр
 
         if (Math.random() < 0.005 && shootingStars.length < 2) {
           shootingStars.push({
@@ -2889,7 +2962,13 @@
       }));
 
       function draw(ts) {
-        const t = ts * 0.001;
+        if (!canvas.offsetParent) {
+          shockwaves.length = 0;
+          return requestAnimationFrame(draw);
+        }
+        const calm = calmMotion.matches;
+        if (calm) shockwaves.length = 0;
+        const t = calm ? 0 : ts * 0.001;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
 
         const energy = isOffline ? 0.25 : isListening ? 1.6 : isBusy ? 1.95 : 1.0;
@@ -2996,7 +3075,7 @@
         }
 
         for (const p of particles) {
-          p.angle += p.speed * energy;
+          if (!calm) p.angle += p.speed * energy;
           const px = cx + Math.cos(p.angle) * p.radius;
           const py = cy + Math.sin(p.angle) * p.radius;
           ctx.beginPath();
@@ -3385,6 +3464,9 @@
     function renderMindMapNodes() {
       const proj = getActiveProject();
       const savedIdeaDraft = document.getElementById('mm-quick-idea')?.value || '';
+      const focused = document.activeElement;
+      const focusedId = ['mm-quick-idea', 'mm-analog-query'].includes(focused?.id) ? focused.id : null;
+      const caret = focusedId ? [focused.selectionStart, focused.selectionEnd] : null;
 
       // 0. СЛЕДУЮЩИЙ ШАГ
       const nextEl = document.getElementById('mm-next-body');
@@ -3485,7 +3567,7 @@
         if (!hasCurrentHolo) {
           const first = shownModels[0];
           activeHoloKey = `${first.project_slug}/${first.filename}`;
-          window.novaHolo?.loadModelUrl(first.url + (first.url.includes('?') ? '&' : '?') + 't=' + Date.now(), first.filename);
+          showHolo(first);
         }
 
         filesEl.innerHTML = shownModels.slice(0, 5).map((m) => {
@@ -3557,6 +3639,12 @@
 
       // 7. АНАЛОГИ И РЫНОК
       renderMindMapAnalogs();
+
+      if (focusedId) {
+        const el = document.getElementById(focusedId);
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(...caret);
+      }
     }
 
     function renderMindMapAnalogs() {
@@ -3651,7 +3739,7 @@
       const m = modelsCache[idx];
       if (!m) return;
       activeHoloKey = `${m.project_slug}/${m.filename}`;
-      window.novaHolo?.loadModelUrl(m.url + (m.url.includes('?') ? '&' : '?') + 't=' + Date.now(), m.filename);
+      showHolo(m);
       renderMindMapNodes();
     }
 
@@ -3824,9 +3912,10 @@
     }
 
     function refreshVisibleViewIfIdle() {
+      loadMindMapData();
+      // Списки и панель перерисовываются вместе с формами, поэтому не трогаем их во время ввода
       const activeTag = document.activeElement?.tagName;
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
-      loadMindMapData();
       if (activeScreen === 'projects') loadProjects();
       if (activeScreen === 'inventory') loadInventory();
       if (activeScreen === 'cad') loadModels();
@@ -4488,42 +4577,43 @@
       renderModelsList();
     }
 
-    async function downloadCurrentModel() {
-      const params = getCadFormParams();
-      const targetFilename = (!isParametricPreview && activeModel)
-        ? activeModel.filename
-        : `${params.name}.stl`;
-
-      // 1. Сразу скачиваем текущую 3D-модель с экрана в формате .stl
-      const exported = window.nova3D?.exportCurrentSTL(targetFilename);
-      if (exported) {
-        showToast('Скачиваю 3D-модель: ' + targetFilename, 'ok');
-      } else {
-        showToast('Сначала выбери или задай параметры модели', 'error');
+    function downloadCurrentModel() {
+      // Сохранённую модель отдаём исходным файлом, предпросмотр собираем из сцены
+      if (!isParametricPreview && activeModel) {
+        const a = document.createElement('a');
+        a.href = activeModel.url;
+        a.download = activeModel.filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        showToast('Скачиваю 3D-модель: ' + activeModel.filename, 'ok');
         return;
       }
+      const filename = `${getCadFormParams().name}.stl`;
+      if (window.nova3D?.exportCurrentSTL(filename)) showToast('Скачиваю 3D-модель: ' + filename, 'ok');
+      else showToast('Сначала выбери или задай параметры модели', 'error');
+    }
 
-      // 2. Если это параметрический предпросмотр — параллельно сохраняем копию на сервер (для Bambu Studio и Mind-Map)
-      if (isParametricPreview) {
+    async function saveCurrentModel() {
+      const params = getCadFormParams();
+      const send = (overwrite) => apiRequest('/api/models/generate', {
+        method: 'POST',
+        body: JSON.stringify({ ...params, overwrite }),
+      });
+      try {
+        let res;
         try {
-          const res = await apiRequest('/api/models/generate', {
-            method: 'POST',
-            body: JSON.stringify(params),
-          });
-          await loadModels();
-          const foundIdx = modelsCache.findIndex(
-            (m) => m.filename === res.filename && m.project_slug === res.project_slug
-          );
-          if (foundIdx >= 0) {
-            activeModel = modelsCache[foundIdx];
-            isParametricPreview = false;
-            document.getElementById('viewer-status').textContent = `${activeModel.project_slug} / ${activeModel.filename}`;
-            document.getElementById('btn-open-bambu-current').disabled = false;
-            renderModelsList();
-          }
-        } catch (_) {
-          // Файл уже скачан в браузер, даже если сервер временно недоступен
+          res = await send(false);
+        } catch (e) {
+          if (e.status !== 409) throw e;
+          if (!confirm(`${e.message} Заменить её?`)) return;
+          res = await send(true);
         }
+        await loadModels();
+        selectModel(findModelIndex(res));
+        showToast(`Сохранено: ${res.project_slug} / ${res.filename}`, 'ok');
+      } catch (e) {
+        showToast(e.message, 'error');
       }
     }
 

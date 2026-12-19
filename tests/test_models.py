@@ -1,0 +1,49 @@
+import math
+
+import pytest
+import trimesh
+
+W, D, H, T = 60, 40, 25, 2.5
+VOLUMES = {
+    "enclosure": W * D * H - (W - 2 * T) * (D - 2 * T) * (H - T),
+    "bracket": W * (D * T + (H - T) * T),
+    "box": W * D * H,
+    "cylinder": math.pi * 30**2 * H,
+    "tube": math.pi * (30**2 - 27.5**2) * H,
+}
+
+
+@pytest.mark.parametrize("shape", VOLUMES)
+def test_shape_is_one_solid_on_the_bed(client, shape):
+    res = client.post("/api/models/generate", json={"name": shape, "shape": shape})
+    data = client.get(res.json()["url"]).content
+    mesh = trimesh.load(trimesh.util.wrap_as_stream(data), file_type="stl")
+    assert mesh.is_watertight and mesh.is_winding_consistent
+    assert len(mesh.split(only_watertight=False)) == 1
+    assert mesh.volume == pytest.approx(VOLUMES[shape], rel=0.005)
+    depth = D if shape in ("enclosure", "bracket", "box") else W
+    assert mesh.bounds[0] == pytest.approx([-W / 2, -depth / 2, 0], abs=0.1)
+    assert mesh.bounds[1] == pytest.approx([W / 2, depth / 2, H], abs=0.1)
+
+
+def test_model_overwrite_is_explicit(srv, client, monkeypatch):
+    body = {"name": "case"}
+    assert client.post("/api/models/generate", json=body).status_code == 200
+    assert client.post("/api/models/generate", json={**body, "width": 90}).status_code == 409
+    assert client.post("/api/models/generate", json={**body, "width": 90, "overwrite": True}).status_code == 200
+    monkeypatch.setattr(srv, "ask_confirmation", lambda text: False)
+    assert "отменено" in srv.generate_3d_model("case")
+
+
+def test_reserved_name(client):
+    assert client.post("/api/models/generate", json={"name": "CON"}).json()["filename"] == "CON_model.stl"
+
+
+def test_module_scripts_have_js_type(client):
+    res = client.get("/static/three/three.module.min.js")
+    assert res.status_code == 200 and "javascript" in res.headers["content-type"]
+
+
+@pytest.mark.parametrize("name", ["../../../x.stl", "sg90.py", ".."])
+def test_model_file_stays_inside(client, name):
+    assert client.get("/api/models/file", params={"filename": name}).status_code == 404
