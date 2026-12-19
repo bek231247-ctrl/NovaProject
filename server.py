@@ -27,6 +27,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import files
 import parts
 import web
 from calculator import evaluate
@@ -1897,7 +1898,7 @@ def get_weather(city: str) -> str:
 
 # === ВСПОМОГАТЕЛЬНЫЕ ИНСТРУМЕНТЫ ПК ===
 def open_app(app_name: str) -> str:
-    """Открывает разрешённую программу: chrome, notepad, explorer, vscode, bambu."""
+    """Запускает программу, только если пользователь просит её открыть: chrome, notepad, explorer, vscode, bambu. Файлы создаёт create_file."""
     key = (app_name or "").strip().lower()
     aliases = {
         "chrome": "chrome", "google chrome": "chrome", "хром": "chrome", "браузер": "chrome",
@@ -1981,6 +1982,57 @@ def open_website(url_or_query: str) -> str:
         return f"Открыл: {target_url}"
     except Exception as e:
         return f"Ошибка при открытии ссылки: {e}"
+
+
+def create_file(name: str, file_type: str = "txt", folder: str = "desktop", content: str = "") -> str:
+    """Создаёт файл Word, Excel, txt или папку на рабочем столе, в документах или загрузках.
+
+    Args:
+        name: имя файла без расширения
+        file_type: docx для Word, xlsx для Excel, txt, md, csv или папка
+        folder: desktop, documents или downloads
+        content: текст файла, если пользователь сказал, что в нём должно быть. В xlsx строки с новой строки, ячейки через ;
+    """
+    kind = (file_type or "txt").strip().lower().lstrip(".")
+    kind = {"word": "docx", "doc": "docx", "excel": "xlsx", "xls": "xlsx", "folder": files.FOLDER, "text": "txt"}.get(kind, kind)
+    if kind not in files.TYPES:
+        return f"Ошибка: файлы {kind} создавать не умею. Могу Word, Excel, txt, md, csv и папку."
+    is_dir = kind == files.FOLDER
+    stem = (name or "").strip().strip('"«»')
+    if not is_dir and stem.lower().endswith(f".{kind}"):
+        stem = stem[: -len(kind) - 1].strip()
+    if not stem:
+        stem = "Новая папка" if is_dir else "Новый файл"
+    if re.search(r'[<>:"/\\|?*\x00-\x1f]', stem) or stem.endswith(".") or len(stem) > 150 \
+            or stem.split(".")[0].strip().upper() in WINDOWS_RESERVED_NAMES:
+        return f'Ошибка: имя «{stem}» не подходит для Windows. В нём не должно быть знаков <>:"/\\|?* и точки в конце.'
+
+    title, where = {
+        "documents": ("Documents", "в документах"), "downloads": ("Downloads", "в загрузках"),
+    }.get((folder or "").strip().lower(), ("Desktop", "на рабочем столе"))
+    # Если папкой занимается OneDrive, Windows показывает именно её
+    target_dir = next((p for p in (HOME_DIR / "OneDrive" / title, HOME_DIR / title) if p.is_dir()), None)
+    if not target_dir:
+        return f"Ошибка: папка {title} не найдена."
+
+    # Чужие файлы не перезаписываем: если имя занято, берём следующее свободное
+    suffix = "" if is_dir else f".{kind}"
+    path, no = target_dir / f"{stem}{suffix}", 2
+    while path.exists():
+        path, no = target_dir / f"{stem} ({no}){suffix}", no + 1
+    taken = f"Имя «{stem}{suffix}» уже занято, поэтому " if no > 2 else ""
+    what = "папку" if is_dir else "файл"
+    if not ask_confirmation(f"Создать {what} «{path.name}» {where}"):
+        return f"Создание {'папки' if is_dir else 'файла'} отменено."
+    try:
+        if is_dir:
+            path.mkdir()
+        else:
+            with open(path, "xb") as f:
+                f.write(files.build(kind, content or ""))
+    except OSError as e:
+        return f"Не удалось создать {what} «{path.name}»: {e}"
+    return f"{taken}{'создал' if taken else 'Создал'} {what} «{path.name}» {where}."
 
 
 def create_note(filename: str, content: str) -> str:
@@ -2097,6 +2149,8 @@ def open_file(file_path: str) -> str:
         return "Ошибка: укажи путь или имя файла."
 
     candidate = Path(raw).expanduser()
+    if candidate.is_absolute() and not candidate.exists():
+        candidate = Path(candidate.name)  # модель придумала папку: ищем файл по имени среди разрешённых
     if not candidate.is_absolute():
         found: Optional[Path] = None
         for base in ALLOWED_SEARCH_DIRS:
@@ -2246,6 +2300,7 @@ AVAILABLE_TOOLS = {
     "find_part_analogs": find_part_analogs,
     "open_app": open_app,
     "open_website": open_website,
+    "create_file": create_file,
     "create_note": create_note,
     "read_note": read_note,
     "search_files": search_files,
@@ -2487,6 +2542,22 @@ def _with_exact_result(reply: str, finished: List[Any]) -> str:
     return better if better and not lost_result(better, finished) else f"{reply}\n\nКалькулятор: {line}"
 
 
+def _file_with_text(user_text: str, wanted: Dict[str, Any]) -> Dict[str, Any]:
+    """Модель не вызвала create_file. Просим у неё только текст, а файл создаём сами."""
+    ask = (
+        "Напиши только содержимое файла, о котором просит пользователь: без вступления, пояснений и слов о самом файле. "
+        "Если это таблица, пиши каждую строку с новой строки, а ячейки разделяй точкой с запятой."
+    )
+    with state_lock:
+        app_state["draft"] = ""
+        app_state["status_text"] = "Пишу текст файла..."
+    content = (call_ollama_chat([*ollama_messages, {"role": "system", "content": ask}], use_tools=False).message.content or "").strip()
+    with state_lock:
+        app_state["draft"] = ""
+    found = {"name": files.guess_name(user_text), **{k: v for k, v in wanted.items() if v}, "content": content}
+    return {k: v for k, v in found.items() if v}
+
+
 def from_web(finished: List[Any]) -> List[str]:
     return [result for name, _, result in finished if name in WEB_TOOLS]
 
@@ -2509,6 +2580,15 @@ def process_chat_worker(user_text: str, speak_reply: bool) -> None:
         finished: List[Any] = []
         reminded = False
 
+        # «Создай файл Word с таким-то именем»: всё уже сказано, модель здесь может только ошибиться
+        wanted = files.parse_request(user_text)
+        if wanted and wanted.pop("simple"):
+            reply_text = run_tool("create_file", {k: v for k, v in wanted.items() if v}).removeprefix("Ошибка: ")
+            reply_text = reply_text[:1].upper() + reply_text[1:]
+            ollama_messages.append({"role": "assistant", "content": reply_text})
+            deliver_reply_synced(reply_text, speak_reply, user_text)
+            return
+
         for round_no in range(MAX_TOOL_ROUNDS):
             assistant_msg = call_ollama_chat(ollama_messages, use_tools=True).message
             tool_calls = list(assistant_msg.tool_calls or [])
@@ -2527,12 +2607,14 @@ def process_chat_worker(user_text: str, speak_reply: bool) -> None:
                 if not fb and not finished and asks_for_part(user_text):
                     # Модель описала деталь словами, но не собрала: собираем с обычными размерами или спрашиваем нужный
                     fb = "design_part", {"part": asks_for_part(user_text)}
+                if not fb and not finished and wanted:
+                    fb = "create_file", _file_with_text(user_text, wanted)
                 if fb:
                     reply_text = run_tool(*fb)
                     ollama_messages.append({"role": "assistant", "content": reply_text})
                 else:
                     reply_text = (assistant_msg.content or "").strip() or ("Готово." if done_calls else "Нет ответа.")
-                    reply_text = model_failure(finished) or drop_false_claims(_with_exact_result(reply_text, finished), finished)
+                    reply_text = model_failure(finished) or drop_false_claims(_with_exact_result(reply_text, finished), finished, user_text)
                     ollama_messages.append({"role": "assistant", "content": reply_text})
                 break
 

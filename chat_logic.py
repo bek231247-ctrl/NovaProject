@@ -3,6 +3,8 @@ import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
 
+from files import parse_request
+
 Call = Tuple[str, Dict[str, Any], str]  # инструмент, аргументы, результат
 
 # Повелительные глаголы: по ним видно, сколько дел в одной просьбе
@@ -25,7 +27,7 @@ _ASKS_TO_SHOW = re.compile(
 # Сделал и отчитался: добавить к этому модели нечего
 _DOING = {
     "create_project", "update_project_phase", "manage_project_parts", "manage_inventory", "generate_3d_model",
-    "open_app", "open_website", "create_note", "open_file", "set_reminder", "design_part", "change_3d_model",
+    "open_app", "open_website", "create_file", "create_note", "open_file", "set_reminder", "design_part", "change_3d_model",
 }
 _MODELS = {"generate_3d_model", "design_part", "change_3d_model"}
 WEB_TOOLS = {"search_web", "read_page"}  # приносят чужой текст
@@ -51,12 +53,13 @@ _TOPICS = (
 
 _CHANGES = re.compile(
     r"^\W*(?:nova|нова)?\W*(?:пожалуйста\W+)?(?:создай|добавь|запиши|сохрани|напомни|поставь напомин|отметь|удали|убери|спиши|"
-    r"открой|запусти|сделай|спроектируй|сгенерируй|смоделируй|измени|увеличь|уменьши)\b",
+    r"открой|запусти|сделай|спроектируй|сгенерируй|смоделируй|измени|увеличь|уменьши|"
+    r"переименуй|перемести|перенеси|скопируй|закрой|выключи|включи|перезагрузи|распечатай|отправь|установи|скачай)\b",
     flags=re.IGNORECASE,
 )
 NOTHING_DONE = (
     "Инструмент не вызван, поэтому ничего ещё не сделано. Если подходящий инструмент есть, вызови его сейчас. "
-    "Если его нет, например для удаления заметок, проектов и файлов, скажи прямо: «Я этого не умею, сделай это на странице». "
+    "Если его нет, например для удаления заметок, проектов и файлов, скажи прямо, что этого не умеешь. "
     "Не говори, что сделал."
 )
 
@@ -109,22 +112,33 @@ def lost_result(reply: str, calls: List[Call]) -> str:
 
 
 _CLAIM = re.compile(r"\b(?:сделал|записал|сохранил|добавил|создал|внёс|внес)\w{0,2}\b[^.!?\n]*(?:заметк|инвентар|проект|напоминан)", re.IGNORECASE)
+_CLAIM_FILE = re.compile(r"\b(?:сделал|записал|сохранил|добавил|создал|переименовал|удалил|перен[её]с|скопировал|открыл|запустил)а?\b", re.IGNORECASE)
 
 
-def drop_false_claims(reply: str, calls: List[Call]) -> str:
+def drop_false_claims(reply: str, calls: List[Call], user_text: str = "") -> str:
     """Убирает «записал в заметку», если ни один изменяющий инструмент не вызывался."""
     if any(name in _DOING for name, _, _ in calls):
         return reply
     # Точка внутри имени файла (бак.txt) предложение не заканчивает
     parts = re.split(r"(?<=[.!?])(\s+)|(\n+)", reply)
-    kept = ["" if p and _CLAIM.search(p) else (p or "") for p in parts]
-    return "".join(kept).strip() or reply
+    asked = wants_action(user_text)
+    false = lambda p: _CLAIM.search(p) or (asked and _CLAIM_FILE.search(p) and not re.search(r"\bне\b", p, re.IGNORECASE))
+    kept = "".join("" if p and false(p) else (p or "") for p in parts).strip()
+    return kept or ("Я этого не сделал: не нашёл у себя подходящего действия. Попробуй сказать иначе." if asked else reply)
+
+
+_ABOUT_APPS = re.compile(r"откр|запуст|программ|приложени|chrome|хром|браузер|блокнот|notepad|проводник|explorer|vs ?code|вс ?код|bambu|бамбу", re.IGNORECASE)
 
 
 def wrong_tool(name: str, user_text: str) -> str:
     """Подсказка модели, если она взяла не тот инструмент. Пусто, если всё верно."""
     if name == "create_project" and not re.search(r"\bпроект", user_text, re.IGNORECASE) and asks_for_part(user_text):
         return "Проект создавать не просили. Деталь проектирует design_part, вызови его."
+    if name in ("open_app", "open_website", "create_note", "create_project", "generate_3d_model", "design_part") \
+            and parse_request(user_text) and not re.search(r"откр|запуст|проект", user_text, re.IGNORECASE):
+        return "Просили создать файл или папку. Это делает create_file, вызови его."
+    if name == "open_app" and wants_action(user_text) and not _ABOUT_APPS.search(user_text):
+        return "Программу запускать не просили. Если подходящего инструмента нет, так и скажи: этого не умею."
     if name != "open_website" or re.search(r"откр|загугл|погугл|зайди|перейди|сайт", user_text, re.IGNORECASE):
         return ""
     if re.search(r"сколько стоит|почём|почем|цен[аыуе]\b|дешев|купить|аналог|каспи|kaspi", user_text, re.IGNORECASE):
@@ -139,6 +153,9 @@ def wants_action(user_text: str) -> bool:
 
 def _something_left(user_text: str, calls: List[Call]) -> bool:
     used = [name for name, _, _ in calls]
+    # «Создай файл про корпус и запиши туда план»: всё это уже внутри одного файла
+    if set(used) == {"create_file"} and not re.search(r"откр|напомн|инвентар|заметк|купить|\bи (?:ещ[её]|втор|друг)|два|две|три|\d+ (?:файл|папк)", user_text, re.IGNORECASE):
+        return False
     user_text = re.sub(r"печат\w*\s+(?:корпус|модел|крышк)\w*", "", user_text, flags=re.IGNORECASE)  # это название этапа
     # «Сделай выше и добавь щели» это одна правка модели, а не два дела
     only_model = set(used) <= _MODELS and not re.search(r"\bпроект|заметк|напомн|\bцен|купить|инвентар|интернет", user_text, re.IGNORECASE)
@@ -204,6 +221,12 @@ def fix_args(name: str, args: Dict[str, Any], user_texts: List[str]) -> Dict[str
     asked = user_texts[-1].lower() if user_texts else ""
     if name in ("design_part", "generate_3d_model"):
         clean = _only_said_sizes(clean, said)
+    if name == "create_file":
+        wanted = parse_request(user_texts[-1]) if user_texts else None
+        if wanted:  # имя, вид и место сказаны прямо: верим словам, а не модели
+            clean.update({k: wanted[k] for k in ("name", "file_type", "folder") if wanted[k]})
+            if not wanted["folder"]:
+                clean.pop("folder", None)
     if name == "design_part":
         clean["params"] = _said_options(str(clean.get("params") or ""), str(clean.get("part") or ""), asked)
     if name == "search_web":  # модель дописывает к запросу год, который помнит из обучения
