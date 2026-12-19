@@ -1,3 +1,4 @@
+# УСТАРЕЛО: прежняя отдельная версия ассистента. Рабочая версия запускается через server.py.
 import ctypes
 import os
 import re
@@ -18,7 +19,7 @@ import psutil
 ASSISTANT_NAME = "Nova"
 MODEL_NAME = "qwen3:8b"
 HOME_DIR = Path.home()
-NOTES_DIR = HOME_DIR / "JarvisNotes"
+NOTES_DIR = HOME_DIR / "NovaNotes"
 NOTES_DIR.mkdir(parents=True, exist_ok=True)
 
 # Настройки голоса:
@@ -461,7 +462,7 @@ def open_website(url_or_query: str) -> str:
 
 def create_note(filename: str, content: str) -> str:
     """
-    Создаёт или перезаписывает текстовую заметку (.txt) в папке JarvisNotes.
+    Создаёт или перезаписывает текстовую заметку (.txt) в папке NovaNotes.
     """
     safe_name = Path(filename).name.strip()
     if not safe_name:
@@ -482,12 +483,12 @@ def create_note(filename: str, content: str) -> str:
 
 def read_note(filename: str = "") -> str:
     """
-    Читает текстовую заметку из папки JarvisNotes. Если имя не указано, возвращает список заметок.
+    Читает текстовую заметку из папки NovaNotes. Если имя не указано, возвращает список заметок.
     """
     safe_name = Path(filename).name.strip() if filename else ""
     if not safe_name:
         files = [f.name for f in NOTES_DIR.glob("*.txt")]
-        return f"Список заметок в JarvisNotes: {files if files else 'папка пуста'}"
+        return f"Список заметок в NovaNotes: {files if files else 'папка пуста'}"
 
     if not safe_name.endswith(".txt"):
         safe_name += ".txt"
@@ -510,7 +511,7 @@ def read_note(filename: str = "") -> str:
 def search_files(query: str, folder: str = "") -> str:
     """
     Ищет файлы по части имени (без учёта регистра) в разрешённых папках
-    (JarvisNotes, Desktop, Documents, Downloads, включая OneDrive).
+    (NovaNotes, Desktop, Documents, Downloads, включая OneDrive).
     """
     needle = query.strip().strip('"').strip("'").lower()
     if not needle:
@@ -520,7 +521,7 @@ def search_files(query: str, folder: str = "") -> str:
     folder_map: Dict[str, List[Path]] = {
         "notes": [NOTES_DIR],
         "заметки": [NOTES_DIR],
-        "jarvisnotes": [NOTES_DIR],
+        "novanotes": [NOTES_DIR],
         "desktop": [HOME_DIR / "Desktop", HOME_DIR / "OneDrive" / "Desktop"],
         "рабочий стол": [HOME_DIR / "Desktop", HOME_DIR / "OneDrive" / "Desktop"],
         "на рабочем столе": [HOME_DIR / "Desktop", HOME_DIR / "OneDrive" / "Desktop"],
@@ -570,7 +571,7 @@ def search_files(query: str, folder: str = "") -> str:
 def open_file(file_path: str) -> str:
     """
     Открывает файл стандартной программой Windows по пути или имени файла
-    (строго внутри разрешённых папок: JarvisNotes, Desktop, Documents, Downloads).
+    (строго внутри разрешённых папок: NovaNotes, Desktop, Documents, Downloads).
     """
     raw = file_path.strip().strip('"').strip("'")
     if not raw:
@@ -602,7 +603,7 @@ def open_file(file_path: str) -> str:
             return f"Файл «{raw}» не найден в разрешённых папках."
 
     if not is_path_allowed(candidate):
-        return "Ошибка: открывать можно файлы только из JarvisNotes, Desktop, Documents и Downloads."
+        return "Ошибка: открывать можно файлы только из NovaNotes, Desktop, Documents и Downloads."
 
     if not candidate.exists() or not candidate.is_file():
         return f"Файл не найден: {candidate}"

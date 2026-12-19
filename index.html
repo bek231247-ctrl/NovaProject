@@ -2141,7 +2141,7 @@
                   </div>
                   <div class="field">
                     <label>Проект</label>
-                    <select id="cad-project">
+                    <select id="cad-project" onchange="loadSavedAnalogs()">
                       <option value="_general">Общая папка (_general)</option>
                     </select>
                   </div>
@@ -2202,6 +2202,10 @@
                 </div>
                 <div id="analog-results"></div>
                 <div id="analog-links" class="store-links"></div>
+                <details id="analog-saved" style="margin-top:12px;" ontoggle="loadSavedAnalogs()">
+                  <summary style="cursor:pointer; font-size:12px; color:var(--text-secondary);">Сохранённые подборки</summary>
+                  <div id="analog-saved-list" style="max-height:280px; overflow-y:auto; font-size:12px; overflow-wrap:anywhere;"></div>
+                </details>
               </div>
             </div>
           </div>
@@ -2216,6 +2220,9 @@
     <div class="setting-toggle">
       <span>Озвучка ответов</span>
       <input type="checkbox" id="ttsToggle" onchange="updateSettings()" />
+    </div>
+    <div class="setting-row">
+      <span style="font-size:12px; color:var(--text-muted);">Сейчас звучит: <span id="ttsVoiceLabel">—</span></span>
     </div>
     <div class="setting-row">
       <label for="sttSelect">Распознавание речи</label>
@@ -3542,7 +3549,7 @@
               <span class="mm-item-title">${escapeHtml(pt.name)} ×${req}</span>
               <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
                 <span class="badge ${ok ? 'ok' : 'miss'}">${ok ? 'Есть' : '−' + Math.max(1, req - have)}</span>
-                ${!ok ? `<button class="btn nova-accent xs" title="Найти на Kaspi и Ozon" onclick="searchMissingPartByIdx(${i})">🔍</button>` : ''}
+                ${!ok ? `<button class="btn nova-accent xs" title="Найти на Kaspi" onclick="searchMissingPartByIdx(${i})">🔍</button>` : ''}
               </div>
             </div>
           `;
@@ -3672,7 +3679,7 @@
           `;
         }).join('');
       } else {
-        offersHtml = '<div style="color:var(--text-muted); font-size:11.5px;">Сравни цены и доставку на Kaspi и Ozon или нажми 🔍 у детали в BOM.</div>';
+        offersHtml = '<div style="color:var(--text-muted); font-size:11.5px;">Сравни цены и доставку на Kaspi или нажми 🔍 у детали в BOM.</div>';
       }
 
       box.innerHTML = `
@@ -3698,7 +3705,7 @@
       document.getElementById('analog-part').value = pt.name || '';
       document.getElementById('analog-specs').value = pt.notes || '';
       triggerSupernovaBurst();
-      showToast(`Ищу «${pt.name}» на Kaspi и Ozon...`, 'ok');
+      showToast(`Ищу «${pt.name}» на Kaspi...`, 'ok');
       await searchAnalogsLive();
       renderMindMapAnalogs();
     }
@@ -3709,7 +3716,7 @@
       document.getElementById('analog-part').value = q;
       document.getElementById('analog-specs').value = '';
       triggerSupernovaBurst();
-      showToast('Ищу предложения на Kaspi и Ozon...', 'ok');
+      showToast('Ищу предложения на Kaspi...', 'ok');
       await searchAnalogsLive();
       renderMindMapAnalogs();
     }
@@ -3935,6 +3942,7 @@
         if (myEpoch !== stateEpoch) return;
 
         isOffline = false;
+        document.getElementById('ttsVoiceLabel').textContent = data.tts_voice || '—';
         const name = data.assistant_name || 'Nova';
         document.getElementById('assistantName').textContent = name;
         document.getElementById('hudAssistantName').textContent = name.toUpperCase();
@@ -4468,7 +4476,7 @@
     }
 
     /* ============================================================
-       10. 3D И АНАЛОГИ (KASPI + OZON + СОРТИРОВКА)
+       10. 3D И АНАЛОГИ (KASPI + СОРТИРОВКА)
        ============================================================ */
     async function loadProjectsForSelect() {
       const sel = document.getElementById('cad-project');
@@ -4765,6 +4773,48 @@
       });
     }
 
+    // Превращает ссылки Markdown в настоящие, остальное оставляет текстом
+    function appendMarkdownLine(parent, line) {
+      const text = line.replace(/\*\*/g, '');
+      const linkRe = /\[((?:[^\[\]]|\[[^\]]*\])*)\]\((https?:\/\/[^\s)]+)\)/g;
+      const row = document.createElement('div');
+      row.style.marginTop = '4px';
+      let pos = 0;
+      for (const m of text.matchAll(linkRe)) {
+        const a = document.createElement('a');
+        a.href = safeExternalUrl(m[2]);
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.style.color = 'var(--nova-ice)';
+        a.textContent = m[1];
+        row.append(text.slice(pos, m.index), a);
+        pos = m.index + m[0].length;
+      }
+      row.append(text.slice(pos));
+      parent.appendChild(row);
+    }
+
+    async function loadSavedAnalogs() {
+      if (!document.getElementById('analog-saved').open) return;
+      const list = document.getElementById('analog-saved-list');
+      const slug = document.getElementById('cad-project').value || '_general';
+      try {
+        const { entries } = await apiRequest('/api/analogs?project_slug=' + encodeURIComponent(slug));
+        list.textContent = entries.length ? '' : 'Для этого проекта подборок пока нет.';
+        entries.forEach((entry) => {
+          const box = document.createElement('div');
+          box.style.marginTop = '10px';
+          const head = document.createElement('strong');
+          head.textContent = entry.heading;
+          box.appendChild(head);
+          entry.lines.forEach((line) => appendMarkdownLine(box, line));
+          list.appendChild(box);
+        });
+      } catch (e) {
+        list.textContent = e.message;
+      }
+    }
+
     async function searchAnalogsLive() {
       const part = document.getElementById('analog-part').value.trim();
       const specs = document.getElementById('analog-specs').value.trim();
@@ -4777,13 +4827,13 @@
 
       const startedAt = Date.now();
       btn.disabled = true;
-      btn.textContent = 'Ищу на Kaspi и Ozon... (0.0с)';
-      resBox.innerHTML = '<div style="color:var(--text-muted);font-size:12px;margin-top:10px;">Загружаю выдачу Kaspi и Ozon (5–15 сек)...</div>';
+      btn.textContent = 'Ищу на Kaspi... (0.0с)';
+      resBox.innerHTML = '<div style="color:var(--text-muted);font-size:12px;margin-top:10px;">Загружаю выдачу Kaspi (5–15 сек)...</div>';
       findAnalogs();
 
       const timer = setInterval(() => {
         const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
-        btn.textContent = `Ищу на Kaspi и Ozon... (${sec}с)`;
+        btn.textContent = `Ищу на Kaspi... (${sec}с)`;
       }, 200);
 
       try {
@@ -4793,6 +4843,7 @@
         });
 
         lastAnalogsData = data;
+        loadSavedAnalogs();
         renderAnalogsFromCache();
         renderMindMapAnalogs();
 

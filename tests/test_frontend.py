@@ -234,6 +234,10 @@ def test_no_html_injection(nova):
     n.page.evaluate("document.getElementById('analog-part').value = 'q'; searchAnalogsLive()")
     n.page.wait_for_function(shown, arg="analog-results")
     n.page.wait_for_function(shown, arg="mm-analogs-body")
+    n.page.evaluate("document.getElementById('analog-saved').open = true")
+    n.page.wait_for_function(shown, arg="analog-saved-list")
+    assert n.page.evaluate("[...document.querySelectorAll('#analog-saved-list a')].map(a => a.href)") == ["https://kaspi.kz/x"]
+    n.page.wait_for_function(shown, arg="ttsVoiceLabel")
     assert n.page.evaluate("document.querySelectorAll('img[src=x]').length") == 0
     assert n.page.evaluate("window.__x || 0") == 0
     assert n.page.evaluate("[...document.querySelectorAll('a')].filter(a => a.href.startsWith('javascript')).length") == 0

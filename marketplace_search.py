@@ -704,7 +704,7 @@ def search_marketplaces(
 
     cached = _SEARCH_CACHE.get(cache_key)
     if cached and (time.time() - cached[0] < CACHE_TTL_SECONDS):
-        return cached[1]
+        return {**cached[1], "from_cache": True}
 
     store_links = build_store_links(query)
     warnings: list[str] = []
@@ -725,6 +725,8 @@ def search_marketplaces(
         }
 
     q_enc = urllib.parse.quote(query)
+    # Ozon на автоматический запрос отвечает 403 (проверено 19.12.2026), поэтому остаётся ссылкой.
+    # Его парсеры выше готовы: если появится официальный доступ, добавь площадку сюда.
     targets = [
         (
             "Kaspi",

@@ -34,9 +34,24 @@ except ImportError:
     winsound = None
 
 # === НАСТРОЙКИ ===
+BASE_DIR = Path(__file__).resolve().parent
+
+
+def load_env_file(path: Path) -> None:
+    """Читает строки ИМЯ=значение. Уже заданные переменные окружения важнее файла."""
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        name, sep, value = line.strip().partition("=")
+        if sep and name.strip() and not name.startswith("#"):
+            os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
+
+
+load_env_file(BASE_DIR / ".env")  # образец лежит в .env.example
 ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "").strip()
-ELEVENLABS_VOICE_ID = "Gubgw9l4dtIoQA9YZHgx"  # Brian
-ELEVENLABS_MODEL_ID = "eleven_flash_v2_5"     # быстрая модель (RU+EN, в 2 раза дешевле по кредитам)
+ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "").strip() or "Gubgw9l4dtIoQA9YZHgx"  # Brian
+# Модель по умолчанию быстрая (RU+EN) и вдвое дешевле по кредитам
+ELEVENLABS_MODEL_ID = os.getenv("ELEVENLABS_MODEL_ID", "").strip() or "eleven_flash_v2_5"
 ASSISTANT_NAME = "Nova"
 MODEL_NAME = "qwen3:8b"
 MODEL_CONTEXT_TOKENS = 8192
@@ -51,13 +66,12 @@ PROJECTS_DIR = HOME_DIR / "NovaProjects"
 PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
 INVENTORY_FILE = PROJECTS_DIR / "inventory.json"
 REMINDERS_FILE = PROJECTS_DIR / "reminders.json"
-BASE_DIR = Path(__file__).resolve().parent
 
 MIC_SAMPLE_RATE = 16000
 ALLOWED_MODEL_EXTS = {".stl", ".obj", ".3mf"}
 
-# Если Bambu Studio установлен в нестандартную папку, укажи полный путь к bambu-studio.exe:
-CUSTOM_BAMBU_PATH = ""
+# Если Bambu Studio установлен в нестандартную папку, укажи в .env полный путь к bambu-studio.exe
+CUSTOM_BAMBU_PATH = os.getenv("CUSTOM_BAMBU_PATH", "").strip()
 
 WINDOWS_RESERVED_NAMES = {
     "CON", "PRN", "AUX", "NUL",
@@ -127,7 +141,21 @@ def add_chat_message(role: str, text: str) -> None:
 # === ОЗВУЧКА (ВЫДЕЛЕННЫЙ ПОТОК TTS: ПРИОРИТЕТ MICROSOFT PAVEL) ===
 tts_queue: "queue.Queue[Tuple[str, Optional[Callable[[], None]]]]" = queue.Queue()
 tts_init_done = threading.Event()
-tts_backend_info: Dict[str, str] = {"mode": "pyttsx3", "voice": "Системный голос"}
+tts_backend_info: Dict[str, str] = {
+    "mode": "pyttsx3",
+    "voice": "Системный голос",  # запасной голос Windows
+    "last": "",                  # чем озвучена последняя фраза
+    "elevenlabs_error": "",
+}
+
+
+def current_tts_voice() -> str:
+    """Голос, который реально звучит, а не тот, что задуман."""
+    if tts_backend_info["last"]:
+        return tts_backend_info["last"]
+    if ELEVENLABS_API_KEY:
+        return "ElevenLabs (проверится на первой фразе)"
+    return tts_backend_info["voice"]
 
 
 def _probe_winrt_pavel() -> Optional[str]:
@@ -308,6 +336,8 @@ def _synthesize_elevenlabs_mp3(text: str, out_path: str) -> bool:
         Path(out_path).write_bytes(audio_bytes)
         return True
     except Exception as e:
+        code = getattr(e, "code", None)
+        tts_backend_info["elevenlabs_error"] = f"HTTP {code}" if code else type(e).__name__
         print(f"[TTS] ElevenLabs недоступен ({e}), откат на голос Windows.")
         return False
 
@@ -385,12 +415,14 @@ def tts_worker_loop() -> None:
             # 1. Сначала пробуем ElevenLabs (Brian)
             if (os.getenv("ELEVENLABS_API_KEY", "") or ELEVENLABS_API_KEY).strip():
                 mp3_path = ""
+                tts_backend_info["elevenlabs_error"] = "ошибка воспроизведения"
                 try:
                     with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tmp:
                         mp3_path = tmp.name
                     if _synthesize_elevenlabs_mp3(clean, mp3_path):
                         notify_once()
                         if _play_mp3_winmm(mp3_path):
+                            tts_backend_info["last"] = "ElevenLabs"
                             continue
                 finally:
                     if mp3_path and os.path.exists(mp3_path):
@@ -398,6 +430,10 @@ def tts_worker_loop() -> None:
                             os.remove(mp3_path)
                         except OSError:
                             pass
+
+                tts_backend_info["last"] = (
+                    f"{tts_backend_info['voice']}: ElevenLabs не сработал ({tts_backend_info['elevenlabs_error']})"
+                )
 
             # 2. Если ключа нет или ElevenLabs не ответил — звучит Microsoft Pavel
             if tts_backend_info["mode"] == "winrt" and winsound is not None:
@@ -1611,7 +1647,7 @@ def open_app(app_name: str) -> str:
         elif normalized == "bambu":
             bambu_path = find_bambu_studio_path()
             if not bambu_path:
-                return "Bambu Studio не найден. Укажи путь в CUSTOM_BAMBU_PATH в server.py."
+                return "Bambu Studio не найден. Укажи путь в CUSTOM_BAMBU_PATH в файле .env."
             subprocess.Popen([bambu_path])
         return f"Запустил программу «{human_names[normalized]}»."
     except Exception as e:
@@ -2241,6 +2277,7 @@ def get_state() -> Dict[str, Any]:
             "listening": app_state["listening"],
             "status_text": app_state["status_text"],
             "tts_enabled": app_state["tts_enabled"],
+            "tts_voice": current_tts_voice(),
             "stt_provider": app_state["stt_provider"],
             "mic_seconds": app_state["mic_seconds"],
             "pending_confirmation": app_state["pending_confirmation"],
@@ -2596,7 +2633,7 @@ def api_delete_reminder(rem_id: str) -> Dict[str, Any]:
 
 @app.get("/api/status")
 def api_system_status() -> Dict[str, Any]:
-    return {"status": get_system_status(), "tts_voice": tts_backend_info["voice"]}
+    return {"status": get_system_status(), "tts_voice": current_tts_voice()}
 
 
 # === API: 3D-МОДЕЛИ, BAMBU STUDIO И АНАЛОГИ ===
@@ -2669,7 +2706,7 @@ def api_open_in_bambu(req: OpenBambuRequest) -> Dict[str, Any]:
     if not bambu_path:
         raise HTTPException(
             status_code=404,
-            detail="Bambu Studio не найден в стандартных папках. Укажи путь в CUSTOM_BAMBU_PATH в server.py.",
+            detail="Bambu Studio не найден в стандартных папках. Укажи путь в CUSTOM_BAMBU_PATH в файле .env.",
         )
 
     try:
@@ -2707,18 +2744,34 @@ def api_find_analogs(req: AnalogsRequest) -> Dict[str, Any]:
     return {"ok": True, "links": links}
 
 
+@app.get("/api/analogs")
+def api_saved_analogs(project_slug: str = "_general") -> Dict[str, Any]:
+    """Последние сохранённые подборки из analogs.md, новые сверху."""
+    path = PROJECTS_DIR / _writable_slug(project_slug) / "analogs.md"
+    entries: List[Dict[str, Any]] = []
+    if path.is_file():
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("## "):
+                entries.append({"heading": line[3:].strip(), "lines": []})
+            elif entries and line.strip():
+                entries[-1]["lines"].append(line.strip())
+    return {"entries": entries[::-1][:15]}
+
+
 @app.post("/api/analogs/search")
 def api_search_analogs(req: AnalogSearchRequest) -> Dict[str, Any]:
     part = (req.part_name or "").strip()
     if not part:
         raise HTTPException(status_code=400, detail="Укажи название детали для поиска.")
 
-    result = search_marketplaces(
+    result: Dict[str, Any] = search_marketplaces(
         part_name=part,
         specs=(req.specs or "").strip(),
         model_name=MODEL_NAME,
         limit_per_store=6,
     )
+    if result.get("from_cache"):
+        return result  # эта подборка уже записана в analogs.md
     try:
         lines = []
         if result.get("best_price"):
@@ -2758,7 +2811,7 @@ if __name__ == "__main__":
 
     url = "http://127.0.0.1:8000"
     print(f"=== {ASSISTANT_NAME} запущен на {url} ===")
-    print(f"Голос озвучки: {tts_backend_info['voice']}")
+    print(f"Голос озвучки: {current_tts_voice()}")
     print(f"Папка заметок: {NOTES_DIR}")
     print(f"Папка проектов: {PROJECTS_DIR}")
     print(f"Bambu Studio: {find_bambu_studio_path() or 'не найден (укажи CUSTOM_BAMBU_PATH)'}")
