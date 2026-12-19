@@ -242,16 +242,30 @@ def passages(text: str, query: str, limit: int) -> str:
 
 # --- Источники поиска ---
 def has_search_key() -> bool:
-    return bool(os.getenv("OLLAMA_API_KEY", "").strip())
+    return any(os.getenv(name, "").strip() for name in ("TAVILY_API_KEY", "OLLAMA_API_KEY"))
 
 
-def _web(query: str) -> List[Dict[str, str]]:
-    """Поиск по всему интернету через официальный API Ollama, нужен бесплатный ключ."""
+def _tavily(query: str) -> List[Dict[str, str]]:
+    """Tavily: на бесплатном тарифе 1000 запросов в месяц."""
+    res = httpx.post("https://api.tavily.com/search", json={"query": query, "max_results": 4}, timeout=TIMEOUT,
+                     headers={"Authorization": f"Bearer {os.environ['TAVILY_API_KEY'].strip()}"})
+    res.raise_for_status()
+    return [{"title": r.get("title") or r["url"], "url": r["url"], "text": passages(r.get("content") or "", query, TEXT_LIMIT // 3)}
+            for r in res.json().get("results", []) if r.get("url")]
+
+
+def _ollama(query: str) -> List[Dict[str, str]]:
+    """Официальный поиск Ollama: нужен ключ с оплаченным балансом."""
     import ollama
 
     client = ollama.Client(headers={"Authorization": f"Bearer {os.environ['OLLAMA_API_KEY'].strip()}"}, timeout=TIMEOUT)
     found = client.web_search(query, max_results=4).results
     return [{"title": r.title or r.url, "url": r.url, "text": passages(r.content or "", query, TEXT_LIMIT // 3)} for r in found if r.url]
+
+
+def _web(query: str) -> List[Dict[str, str]]:
+    """Поиск по всему интернету через сервис, для которого есть ключ."""
+    return _tavily(query) if os.getenv("TAVILY_API_KEY", "").strip() else _ollama(query)
 
 
 def _news(query: str) -> List[Dict[str, str]]:
@@ -304,25 +318,30 @@ def _rates(query: str) -> List[Dict[str, str]]:
 def search(query: str) -> List[Dict[str, str]]:
     """Ищет во всех доступных источниках сразу. Пустой список: ничего не нашлось."""
     news = re.search(r"новост|сегодня|вчера|последн|кто (?:вы|побед)|курс|20[2-9]\d|вышл|случил|событи", query, re.IGNORECASE)
+    results: List[Dict[str, str]] = []
+    paid = False
+    if has_search_key():
+        try:
+            results = _web(query)
+            paid = bool(results)
+        except Exception as e:  # нет денег на счёте или сети: ищем в бесплатных источниках
+            print(f"[web] Поиск по всему интернету недоступен: {type(e).__name__}: {e}")
     jobs = []
     if re.search(r"\bкурс\w*\b", query, re.IGNORECASE) and re.search("|".join(w for _, w in CURRENCIES) + "|валют|тенге", query, re.IGNORECASE):
         jobs.append((_rates, (query,)))
-    if has_search_key():
-        jobs.append((_web, (query,)))
-    if news or not has_search_key():
+    if news or not paid:
         jobs.append((_news, (query,)))
-    if not has_search_key():
+    if not paid:
         jobs += [(_wiki, (query, "ru")), (_wiki, (query, "en"))]
-    results: List[Dict[str, str]] = []
     failed = 0
-    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, len(jobs))) as pool:
         for (job, _), future in [(j, pool.submit(j[0], *j[1])) for j in jobs]:
             try:
                 results += future.result()
             except Exception as e:
                 failed += 1
                 print(f"[web] {job.__name__}: {type(e).__name__}: {e}")
-    if failed == len(jobs):
+    if not results and jobs and failed == len(jobs):
         raise WebError("поиск не отвечает, проверь интернет")
     return results
 

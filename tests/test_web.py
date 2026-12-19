@@ -74,13 +74,49 @@ def test_passages_keep_relevant_part():
 
 
 def test_search_survives_one_dead_source(monkeypatch):
-    monkeypatch.delenv("OLLAMA_API_KEY", raising=False)
+    for name in ("TAVILY_API_KEY", "OLLAMA_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(web, "_news", lambda q: 1 / 0)
     monkeypatch.setattr(web, "_wiki", lambda q, lang: [{"title": lang, "url": f"https://{lang}.example/", "text": "x"}])
     assert [r["title"] for r in web.search("сервопривод")] == ["ru", "en"]
     monkeypatch.setattr(web, "_wiki", lambda q, lang: 1 / 0)
     with pytest.raises(web.WebError):
         web.search("сервопривод")
+
+
+def test_unpaid_key_falls_back_to_free_sources(monkeypatch):
+    monkeypatch.delenv("TAVILY_API_KEY", raising=False)
+    monkeypatch.setenv("OLLAMA_API_KEY", "k")
+    free = lambda name: [{"title": name, "url": "https://a.example/", "text": "x"}]
+    monkeypatch.setattr(web, "_news", lambda q: free("news"))
+    monkeypatch.setattr(web, "_wiki", lambda q, lang: free(lang))
+    monkeypatch.setattr(web, "_web", lambda q: 1 / 0)
+    assert [r["title"] for r in web.search("сервопривод")] == ["news", "ru", "en"]
+    monkeypatch.setattr(web, "_web", lambda q: free("web"))
+    assert [r["title"] for r in web.search("сервопривод")] == ["web"]
+
+
+def test_tavily_is_preferred(monkeypatch):
+    monkeypatch.setenv("OLLAMA_API_KEY", "o")
+    monkeypatch.setenv("TAVILY_API_KEY", "t")
+    sent = []
+
+    def post(url, **kw):
+        sent.append((url, kw["headers"]["Authorization"]))
+        return httpx.Response(200, json={"results": [{"title": "A", "url": "https://a.example/", "content": "31 мм"}]}, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(web.httpx, "post", post)
+    assert web._web("nema") == [{"title": "A", "url": "https://a.example/", "text": "31 мм"}]
+    assert sent == [("https://api.tavily.com/search", "Bearer t")]
+
+
+def test_numbers_from_memory_are_flagged():
+    from chat_logic import unfounded_numbers
+
+    found = ["[1] Плата — https://a.example/99\nДлина 54,6 мм, вес 10 г"]
+    assert "48, 37" in unfounded_numbers("Размеры 48 на 37 мм", found, "размеры ESP32")
+    assert not unfounded_numbers("1. Длина 54.6 мм, примерно 55\n2. Вес 10 г", found, "размеры ESP32")
+    assert not unfounded_numbers("Размеры 48 на 37 мм", [], "размеры ESP32")
 
 
 def test_foreign_text_cannot_command(srv, monkeypatch):

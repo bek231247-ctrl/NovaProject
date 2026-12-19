@@ -282,6 +282,21 @@ def unsafe_after_web(name: str, args: Dict[str, Any], user_text: str, results: L
     return ""
 
 
+def unfounded_numbers(reply: str, results: List[str], user_text: str) -> str:
+    """Предупреждение, если в ответе после поиска есть числа, которых нет ни в найденном, ни в вопросе."""
+    if not results:
+        return ""
+    number = r"(?<![\w.,])\d+(?:[.,]\d+)*"
+    plain = lambda text: {n.replace(",", ".") for n in re.findall(number, re.sub(r"https?://\S+", "", text))}
+    known = plain(" ".join(results) + " " + user_text + datetime.now().strftime(" %d %m %Y %H"))
+    rounded = {f"{float(k):.0f}" for k in known if k.count(".") == 1}
+    body = re.sub(r"(?m)^\s*\d+[.)]\s", "", reply)  # номера пунктов списка
+    strange = [n for n in dict.fromkeys(re.findall(number, body)) if n.replace(",", ".") not in known | rounded and len(n) > 1]
+    if not strange:
+        return ""
+    return f"Проверь эти числа: {', '.join(strange[:6])}. В найденных источниках их нет, модель назвала их по памяти."
+
+
 def add_sources(reply: str, results: List[str]) -> str:
     """Дописывает ссылки на страницы, из которых взят ответ, если модель их не привела."""
     found = [m for r in results for m in re.findall(r"^\[\d+\] (.+?) — (https?://\S+)$", r, re.MULTILINE)]
