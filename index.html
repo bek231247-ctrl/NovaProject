@@ -206,10 +206,14 @@
 
     /* ---------- Nova и строка команды ---------- */
     .composer-shell { position: relative; flex-shrink: 0; width: 100%; max-width: 868px; margin: 0 auto; padding: 8px 24px 22px; }
-    .composer { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 18px; border: 1px solid var(--control); border-radius: 14px; background: var(--base-deep); }
+    .composer { display: flex; align-items: flex-end; gap: 6px; padding: 6px 6px 6px 14px; border: 1px solid var(--control); border-radius: 14px; background: var(--base-deep); }
     .composer:focus-within { border-color: var(--filament); box-shadow: 0 0 0 1px var(--filament); }
-    .composer input { flex: 1; border: 0; padding: 8px 0; background: none; outline: none; font-size: 16px; }
-    .composer .btn { width: 44px; height: 44px; padding: 0; }
+    .composer input, .composer textarea { flex: 1; min-height: 40px; border: 0; padding: 8px 0; background: none; outline: none; font-size: 16px; resize: none; }
+    .composer textarea { max-height: 140px; line-height: 1.4; overflow-y: auto; }
+    .composer .btn { width: 44px; height: 44px; padding: 0; flex-shrink: 0; }
+    .btn.stop-btn { background: var(--raised-2); color: var(--text); }
+    .btn.stop-btn:hover:not(:disabled) { background: #59353a; color: #ffd0ca; }
+    .attach-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 6px 10px 6px 14px; border-radius: 10px; background: var(--panel); font-size: 14px; }
     .btn.recording, .btn.recording:disabled { background: var(--filament); color: var(--ink); opacity: 1; animation: blink 1.1s infinite; }
 
     .console { border-radius: 20px; padding: 10px; background: rgba(31, 44, 59, 0.95); }
@@ -262,6 +266,8 @@
     .md h4 { margin-top: 16px; font-size: 17px; }
     .md > h4:first-child { margin-top: 0; }
     .md code { padding: 1px 6px; border-radius: 5px; background: var(--raised); font: 0.92em Consolas, monospace; }
+    .md .code-wrap { position: relative; }
+    .md .code-copy { position: absolute; top: 8px; right: 8px; min-height: 26px; padding: 2px 8px; font-size: 12px; background: var(--raised); }
     .md pre { padding: 14px 16px; border-radius: 10px; background: var(--base-deep); overflow-x: auto; }
     .md pre code { padding: 0; background: none; white-space: pre; overflow-wrap: normal; }
     .md .md-table { overflow-x: auto; }
@@ -272,8 +278,10 @@
     .msg-row.user .msg-bubble { max-width: 80%; padding: 11px 17px; border-radius: 16px 16px 4px 16px; background: var(--raised); }
     .msg-row.reminder .msg-bubble { padding: 10px 18px; border-radius: 10px; background: var(--filament); color: var(--ink); }
     .msg-row.reminder .msg-time { color: inherit; }
-    .msg-time { margin-top: 4px; font-size: 13px; color: var(--text-2); }
-    .msg-row.user .msg-time { text-align: right; }
+    .msg-foot { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+    .msg-time { font-size: 13px; color: var(--text-2); }
+    .msg-copy { min-height: 24px; padding: 1px 8px; font-size: 12px; }
+    .msg-row.user .msg-time { margin-top: 4px; text-align: right; }
     .typing-row { display: none; align-items: center; gap: 14px; color: var(--text-2); }
     .typing-row.visible { display: flex; }
     .typing-row:has(#draftReply:not([hidden])) { align-items: flex-start; color: inherit; }
@@ -293,7 +301,14 @@
     .project-item strong { display: block; }
     .project-item .layers { height: 6px; margin-top: 9px; }
     .project-detail { padding: 8px 32px 36px 16px; overflow-y: auto; }
-    .project-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+    .project-head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 16px; }
+    .project-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .project-budget { margin-bottom: 10px; padding: 8px 12px; border-radius: 8px; background: var(--raised); font-size: 14px; }
+    .inline-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+    .inline-edit input { min-height: 34px; padding: 4px 10px; font-size: 14px; }
+    .viewer-pane.drop-active, .screen.drop-active { outline: 3px dashed var(--filament); outline-offset: -8px; }
+    .row-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; flex-wrap: nowrap; }
+    .offer-budget { margin-top: 8px; align-self: flex-start; }
     .project-head h2 { font-size: 34px; line-height: 1.1; overflow-wrap: anywhere; }
     .project-head p { margin-top: 6px; }
     .project-detail > .layers { height: 14px; }
@@ -583,8 +598,9 @@
             </div>
             <div class="composer">
               <input id="hudChatInput" type="text" aria-label="Команда для Nova" placeholder="Что сделать? Например: напомни через 20 минут проверить печать" autocomplete="off" />
-            <button class="btn quiet mic-btn" title="Сказать голосом" aria-label="Сказать голосом" onclick="startVoice()"><svg class="icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
-            <button class="btn primary send-btn" title="Отправить" aria-label="Отправить" onclick="sendText('hud')"><svg class="icon" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+              <button class="btn quiet mic-btn" title="Сказать голосом" aria-label="Сказать голосом" onclick="startVoice()"><svg class="icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
+              <button class="btn stop-btn" id="stopHudBtn" title="Остановить ответ" aria-label="Остановить ответ" onclick="stopChat()" hidden><svg class="icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
+              <button class="btn primary send-btn" title="Отправить" aria-label="Отправить" onclick="sendText('hud')"><svg class="icon" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
             </div>
           </div>
         </div>
@@ -621,9 +637,16 @@
         </div>
 
         <div class="composer-shell">
+          <div id="chatAttachBar" class="attach-bar" hidden>
+            <span class="grow clip" id="chatAttachName"></span>
+            <button class="btn quiet sm square" type="button" title="Убрать файл" aria-label="Убрать файл" onclick="clearChatAttachment()">×</button>
+          </div>
           <div class="composer">
-            <input id="chatInput" type="text" aria-label="Сообщение для Nova" placeholder="Напиши задачу" autocomplete="off" />
+            <input type="file" id="chatFileInput" accept=".pdf,.docx,.txt,.md,.csv,.json,.py,.ino,.c,.cpp,.h,.html,.js,.css,.log,.yaml,.yml,.ini,.cfg" hidden onchange="onChatFilePicked(this)" />
+            <button class="btn quiet attach-btn" id="chatAttachBtn" type="button" title="Прикрепить файл (PDF, DOCX, txt)" aria-label="Прикрепить файл" onclick="document.getElementById('chatFileInput').click()"><svg class="icon" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+            <textarea id="chatInput" rows="1" aria-label="Сообщение для Nova" placeholder="Напиши задачу (Shift+Enter — новая строка)" autocomplete="off"></textarea>
             <button class="btn quiet mic-btn" title="Сказать голосом" aria-label="Сказать голосом" onclick="startVoice()"><svg class="icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
+            <button class="btn stop-btn" id="stopChatBtn" title="Остановить ответ" aria-label="Остановить ответ" onclick="stopChat()" hidden><svg class="icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
             <button class="btn primary send-btn" title="Отправить" aria-label="Отправить" onclick="sendText('chat')"><svg class="icon" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
           </div>
         </div>
@@ -724,6 +747,7 @@
                 <div class="field"><label for="cad-wall">Стенка, мм</label><input id="cad-wall" type="number" value="2.5" step="0.5" min="0.8" max="50" oninput="onCadParamChange()" /></div>
                 <div class="field full"><label for="cad-name">Название файла</label><input id="cad-name" type="text" value="esp32_case" oninput="onCadParamChange()" /></div>
                 <div class="field full"><label for="cad-project">Куда сохранить</label><select id="cad-project"><option value="_general">Общая папка</option></select></div>
+                <div class="field full"><label for="cad-spool-price">Катушка, ₸/кг</label><input id="cad-spool-price" type="number" min="0" step="100" value="8000" oninput="onSpoolPriceChange()" /></div>
               </div>
               <ul class="cad-notes" id="cad-notes" role="status" hidden></ul>
               <div class="cad-actions">
@@ -732,7 +756,14 @@
               </div>
             </section>
             <section>
-              <div class="section-head"><h2>Сохранённые модели</h2><button class="btn quiet sm" onclick="openActiveFolder()" title="Открыть папку моделей">Папка</button></div>
+              <div class="section-head">
+                <h2>Сохранённые модели</h2>
+                <div class="row" style="gap:4px;">
+                  <input type="file" id="cad-upload-input" accept=".stl,.obj,.3mf" hidden onchange="uploadModelFile(this.files[0]); this.value = ''" />
+                  <button class="btn sm" onclick="document.getElementById('cad-upload-input').click()" title="Загрузить свой файл .stl, .obj или .3mf">Загрузить</button>
+                  <button class="btn quiet sm" onclick="openActiveFolder()" title="Открыть папку моделей">Папка</button>
+                </div>
+              </div>
               <div id="models-list"></div>
             </section>
           </div>
@@ -822,7 +853,7 @@
     import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 
     const container = document.getElementById('three-canvas-wrap');
-    const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const filament = new THREE.Color();
     const readFilament = () => filament.set(getComputedStyle(document.documentElement).getPropertyValue('--filament').trim());
     readFilament();
@@ -907,6 +938,8 @@
 
     // Сцена рисуется, только когда в ней что-то поменялось: видеокарта нужна языковой модели
     let redraw = true;
+    // Колесо мыши обновляет камеру внутри события wheel: без change-слушателя кадр не перерисуется
+    controls.addEventListener('change', () => { redraw = true; });
     function touchScene() {
       redraw = true;
       renderer.shadowMap.needsUpdate = true;
@@ -1091,12 +1124,40 @@
       redraw = true;
     }
 
+    function estimateGrams(obj) {
+      if (!obj) return 0;
+      let vol = 0;
+      const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), cb = new THREE.Vector3();
+      obj.updateMatrixWorld(true);
+      obj.traverse((o) => {
+        if (!o.isMesh || !o.geometry?.attributes?.position) return;
+        const pos = o.geometry.attributes.position;
+        const idx = o.geometry.index;
+        const n = idx ? idx.count : pos.count;
+        for (let i = 0; i < n; i += 3) {
+          const i0 = idx ? idx.getX(i) : i;
+          const i1 = idx ? idx.getX(i + 1) : i + 1;
+          const i2 = idx ? idx.getX(i + 2) : i + 2;
+          a.fromBufferAttribute(pos, i0).applyMatrix4(o.matrixWorld);
+          b.fromBufferAttribute(pos, i1).applyMatrix4(o.matrixWorld);
+          c.fromBufferAttribute(pos, i2).applyMatrix4(o.matrixWorld);
+          cb.crossVectors(b, c);
+          vol += a.dot(cb) / 6;
+        }
+      });
+      const cm3 = Math.abs(vol) / 1000;
+      return cm3 > 0 ? Math.max(1, Math.round(cm3 * 1.24)) : 0;
+    }
+
     function updateHintFromObject(obj) {
       const box = new THREE.Box3().setFromObject(obj);
       const size = box.getSize(new THREE.Vector3());
       const hint = document.getElementById('viewer-hint');
       if (hint) {
-        hint.textContent = `Габариты: ${size.x.toFixed(1)} × ${size.z.toFixed(1)} × ${size.y.toFixed(1)} мм. Левая кнопка мыши вращает, колесо приближает`;
+        const grams = estimateGrams(obj);
+        const spool = Number(window.getSpoolPrice?.() || 0);
+        const costText = grams && spool > 0 ? ` · ~${grams} г PLA (~${Math.round((grams / 1000) * spool).toLocaleString('ru-RU')} ₸)` : '';
+        hint.textContent = `Габариты: ${size.x.toFixed(1)} × ${size.z.toFixed(1)} × ${size.y.toFixed(1)} мм${costText}. Левая кнопка мыши вращает, колесо приближает`;
       }
       return { box, size };
     }
@@ -1119,6 +1180,8 @@
       const narrow = Math.min(half, Math.atan(Math.tan(half) * camera.aspect));
       const dist = (Math.max(size.length() / 2, 6) * 1.5) / Math.sin(narrow);
       controls.target.set(0, size.y * 0.42, 0);
+      controls.minDistance = Math.max(4, size.length() * 0.25);
+      controls.maxDistance = Math.max(400, size.length() * 8);
       camera.position.set(0.62, 0.56, 0.82).normalize().multiplyScalar(dist).add(controls.target);
       controls.update();
       settle(obj);
@@ -1309,6 +1372,7 @@
     let holoDragging = false;
     holoControls.addEventListener('start', () => { holoDragging = true; });
     holoControls.addEventListener('end', () => { holoDragging = false; });
+    holoControls.addEventListener('change', () => { holoDirty = true; });
 
     const below = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
     const above = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -1555,7 +1619,7 @@
     let holoTime = 0;
     function drawHome(ts) {
       const growing = print?.startedAt != null;
-      const still = calmMotion.matches;
+      const still = reducedMotion.matches;
       // Пока ничего не происходит, хватает 30 кадров в секунду
       if (!growing && !holoDragging && ts - holoTime < 32) return;
       const dt = Math.min(0.1, (ts - holoTime) / 1000);
@@ -1667,6 +1731,7 @@
       clearPreview: (shape) => { if (lastPreviewShape !== shape) clearCurrent(); },
       resize,
       repaint,
+      refreshHint: () => { if (currentObject) updateHintFromObject(currentObject); },
     };
     window.novaHolo = {
       loadModelUrl: loadHoloModelUrl,
@@ -1708,6 +1773,12 @@
     let notesCache = [];
     let remindersCache = [];
     let lastAnalogsData = null;
+    let chatAttachment = null;  // { filename, data_b64 }
+    let editingNoteName = null;
+    let editingPhaseIdx = null;
+    let editingPartIdx = null;
+    let editingProjectInfo = false;
+    let editingInvIdx = null;
 
     let nodeOffsets = {};
     try {
@@ -2294,6 +2365,12 @@
     const chatInput = document.getElementById('chatInput');
     const hudChatInput = document.getElementById('hudChatInput');
 
+    function resizeChatInput() {
+      chatInput.style.height = 'auto';
+      chatInput.style.height = Math.min(140, chatInput.scrollHeight) + 'px';
+    }
+
+    chatInput.addEventListener('input', resizeChatInput);
     chatInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -2306,6 +2383,80 @@
         sendText('hud');
       }
     });
+
+    function clearChatAttachment() {
+      chatAttachment = null;
+      document.getElementById('chatFileInput').value = '';
+      document.getElementById('chatAttachBar').hidden = true;
+      document.getElementById('chatAttachName').textContent = '';
+    }
+
+    function readFileAsBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || '');
+          const idx = res.indexOf(',');
+          resolve(idx >= 0 ? res.slice(idx + 1) : res);
+        };
+        reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function attachChatFile(file) {
+      if (!file) return false;
+      if (!/\.(pdf|docx|txt|md|csv|json|py|ino|c|cpp|h|html|js|css|log|yaml|yml|ini|cfg)$/i.test(file.name)) {
+        showToast('Можно прикрепить PDF, DOCX и текстовые файлы', 'error');
+        return false;
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        showToast('Файл слишком большой (максимум 15 МБ)', 'error');
+        return false;
+      }
+      try {
+        const data_b64 = await readFileAsBase64(file);
+        chatAttachment = { filename: file.name, data_b64 };
+        document.getElementById('chatAttachName').textContent = `Файл: ${file.name}`;
+        document.getElementById('chatAttachBar').hidden = false;
+        return true;
+      } catch (e) {
+        showToast(e.message, 'error');
+        return false;
+      }
+    }
+
+    async function onChatFilePicked(input) {
+      const ok = await attachChatFile(input.files?.[0]);
+      if (!ok) input.value = '';
+    }
+
+    async function copyToClipboard(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('Скопировано', 'ok');
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast('Скопировано', 'ok');
+      }
+    }
+
+    async function stopChat() {
+      try {
+        await apiRequest('/api/chat/stop', { method: 'POST' });
+        showToast('Останавливаю ответ…');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+      triggerImmediatePoll();
+    }
 
     function closeSettings() {
       document.getElementById('settingsPopover').classList.remove('open');
@@ -2347,9 +2498,12 @@
     }
 
     function setControlsDisabled(disabled) {
-      document.querySelectorAll('.send-btn, .mic-btn, .example, #newChatBtn, #coreOrb').forEach((el) => {
+      document.querySelectorAll('.send-btn, .mic-btn, .attach-btn, .example, #newChatBtn, #coreOrb').forEach((el) => {
         el.disabled = disabled;
       });
+      const showStop = disabled && !isListening;
+      document.getElementById('stopChatBtn').hidden = !showStop;
+      document.getElementById('stopHudBtn').hidden = !showStop;
     }
 
     async function updateSettings() {
@@ -2418,7 +2572,17 @@
         if (body.startsWith('```')) {
           const code = [];
           while (++i < lines.length && !lines[i].trim().startsWith('```')) code.push(lines[i]);
-          block('code', '', block('pre')).textContent = code.join('\n');
+          const codeText = code.join('\n');
+          const wrap = block('div');
+          wrap.className = 'code-wrap';
+          const pre = block('pre', '', wrap);
+          block('code', '', pre).textContent = codeText;
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'btn quiet sm code-copy';
+          copyBtn.textContent = 'Копировать';
+          copyBtn.onclick = () => copyToClipboard(codeText);
+          wrap.appendChild(copyBtn);
           lists = []; paragraph = null;
           continue;
         }
@@ -2524,11 +2688,24 @@
         bubble.appendChild(txt);
       }
       if (m.model) bubble.appendChild(createModelCard(m.model));
-      if (m.time) {
-        const t = document.createElement('div');
-        t.className = 'msg-time';
-        t.textContent = m.time;
-        bubble.appendChild(t);
+      if (m.role === 'assistant' || m.time) {
+        const foot = document.createElement('div');
+        foot.className = m.role === 'assistant' ? 'msg-foot' : '';
+        if (m.time) {
+          const t = document.createElement('div');
+          t.className = 'msg-time';
+          t.textContent = m.time;
+          foot.appendChild(t);
+        }
+        if (m.role === 'assistant') {
+          const cp = document.createElement('button');
+          cp.type = 'button';
+          cp.className = 'btn quiet sm msg-copy';
+          cp.textContent = 'Копировать';
+          cp.onclick = () => copyToClipboard(m.text);
+          foot.appendChild(cp);
+        }
+        bubble.appendChild(foot);
       }
       row.appendChild(bubble);
       return row;
@@ -2676,7 +2853,12 @@
       const inp = source === 'hud' ? hudChatInput : chatInput;
       const text = inp.value.trim();
       if (!text || isBusy) return;
+      const attach = source === 'chat' ? chatAttachment : null;
       inp.value = '';
+      if (source === 'chat') {
+        resizeChatInput();
+        clearChatAttachment();
+      }
       stateEpoch++;
       isBusy = true;
       paintState();
@@ -2684,16 +2866,20 @@
       pulseStar();
 
       try {
+        const payload = {
+          message: text,
+          speak: document.getElementById('ttsToggle').checked,
+        };
+        if (attach) payload.attachment = attach;
         await apiRequest('/api/chat', {
           method: 'POST',
-          body: JSON.stringify({
-            message: text,
-            speak: document.getElementById('ttsToggle').checked,
-          }),
+          body: JSON.stringify(payload),
         });
       } catch (e) {
         showToast(e.message, 'error');
         isBusy = false;
+        setControlsDisabled(false);
+        paintState();
       }
       triggerImmediatePoll();
     }
@@ -2810,6 +2996,11 @@
     async function selectProject(idx) {
       const p = projectsCache[idx];
       if (!p) return;
+      if (selectedProjectSlug !== p.slug) {
+        editingProjectInfo = false;
+        editingPhaseIdx = null;
+        editingPartIdx = null;
+      }
       selectedProjectSlug = p.slug;
       renderProjectSelect();
       document.querySelectorAll('.project-item').forEach((el, i) => el.classList.toggle('active', i === idx));
@@ -2818,31 +3009,96 @@
       if (selectedProjectSlug !== p.slug) return; // пока ждали, выбрали другой проект
 
       const phases = p.phases || [];
-      const phasesHtml = phases.map((ph, i) => `<div class="list-row">${phaseHtml(ph, i)}</div>`).join('')
-        || '<p class="muted">Этапов пока нет.</p>';
+      const phasesHtml = phases.map((ph, i) => editingPhaseIdx === i
+        ? `<div class="list-row">
+            <div class="inline-edit">
+              <input class="grow" id="proj-edit-phase-${i}" type="text" value="${escapeHtml(ph.title || '')}" aria-label="Название этапа" onkeydown="if(event.key==='Enter') savePhaseEdit(${i + 1}); if(event.key==='Escape') cancelPhaseEdit();" />
+              <button class="btn primary sm" onclick="savePhaseEdit(${i + 1})">Сохранить</button>
+              <button class="btn quiet sm" onclick="cancelPhaseEdit()">Отмена</button>
+            </div>
+          </div>`
+        : `<div class="list-row">
+            <div class="grow">${phaseHtml(ph, i)}</div>
+            <div class="row-actions">
+              <button class="btn quiet sm square" title="Переименовать этап" aria-label="Переименовать этап" onclick="startPhaseEdit(${i})">✎</button>
+              <button class="btn quiet danger sm square" title="Удалить этап" aria-label="Удалить этап" onclick="deleteProjectPhase(${i})">×</button>
+            </div>
+          </div>`
+      ).join('') || '<p class="muted">Этапов пока нет.</p>';
 
+      let totalBudget = 0;
+      let missingBudget = 0;
+      let hasAnyPrice = false;
+      let canConsume = false;
       const partsHtml = (p.parts || []).map((pt, i) => {
         const { need, have, missing } = partStock(pt);
+        const unitPrice = Number(pt.price || 0);
+        if (unitPrice > 0) {
+          hasAnyPrice = true;
+          totalBudget += unitPrice * need;
+          missingBudget += unitPrice * missing;
+        }
+        if (have > 0) canConsume = true;
+        if (editingPartIdx === i) {
+          return `<div class="list-row">
+            <div class="inline-edit">
+              <input style="flex:1 1 130px;" id="proj-edit-part-name-${i}" type="text" value="${escapeHtml(pt.name || '')}" aria-label="Название детали" />
+              <input style="width:68px;" id="proj-edit-part-qty-${i}" type="number" min="1" value="${need}" aria-label="Количество" />
+              <input style="width:92px;" id="proj-edit-part-price-${i}" type="number" min="0" step="1" value="${unitPrice || ''}" placeholder="Цена, ₸" aria-label="Цена за штуку" />
+              <input style="flex:1 1 110px;" id="proj-edit-part-notes-${i}" type="text" value="${escapeHtml(pt.notes || '')}" placeholder="Примечание" aria-label="Примечание" />
+              <button class="btn primary sm" onclick="savePartEdit(${i})">Сохранить</button>
+              <button class="btn quiet sm" onclick="cancelPartEdit()">Отмена</button>
+            </div>
+          </div>`;
+        }
+        const priceBadge = unitPrice > 0 ? `<span class="badge">${Math.round(unitPrice).toLocaleString('ru-RU')} ₸/шт</span>` : '';
         return `
           <div class="list-row">
             <div class="grow">
               <strong>${escapeHtml(pt.name || '')}</strong>, ${need} шт.
               ${pt.notes ? `<div class="small muted">${escapeHtml(pt.notes)}</div>` : ''}
-              <div><span class="badge ${missing ? 'miss' : 'ok'}">${missing ? `не хватает ${missing}` : `есть ${have}`}</span></div>
+              <div class="row" style="flex-wrap:wrap; gap:6px; margin-top:4px;">
+                <span class="badge ${missing ? 'miss' : 'ok'}">${missing ? `не хватает ${missing}` : `есть ${have}`}</span>
+                ${priceBadge}
+              </div>
             </div>
-            ${missing ? `<button class="btn sm" onclick="searchMissingPart(${i})">Найти цену</button>` : ''}
-            <button class="btn quiet danger sm square" title="Убрать из проекта" aria-label="Убрать из проекта" onclick="removeProjectPart(${i})">×</button>
+            <div class="row-actions" style="flex-wrap:wrap;">
+              ${missing ? `<button class="btn sm" onclick="markPartBought(${i})">Купил</button>` : ''}
+              ${missing ? `<button class="btn sm" onclick="searchMissingPart(${i})">Цена</button>` : ''}
+              <button class="btn quiet sm square" title="Изменить деталь" aria-label="Изменить деталь" onclick="startPartEdit(${i})">✎</button>
+              <button class="btn quiet danger sm square" title="Убрать из проекта" aria-label="Убрать из проекта" onclick="removeProjectPart(${i})">×</button>
+            </div>
           </div>`;
       }).join('') || '<p class="muted">Список деталей пуст.</p>';
 
+      const budgetHtml = hasAnyPrice
+        ? `<div class="project-budget">Бюджет: <strong>${Math.round(totalBudget).toLocaleString('ru-RU')} ₸</strong>${missingBudget > 0 ? ` · докупить на <strong>${Math.round(missingBudget).toLocaleString('ru-RU')} ₸</strong>` : ''}</div>`
+        : '';
+
+      const headHtml = editingProjectInfo
+        ? `<div class="project-head">
+            <div class="stack grow" style="gap:8px; max-width:560px;">
+              <input id="proj-edit-name" type="text" value="${escapeHtml(p.name || p.slug)}" aria-label="Название проекта" />
+              <input id="proj-edit-brief" type="text" value="${escapeHtml(p.brief || '')}" placeholder="Короткое описание" aria-label="Описание проекта" />
+              <div class="row">
+                <button class="btn primary sm" onclick="saveProjectEdit()">Сохранить</button>
+                <button class="btn quiet sm" onclick="cancelProjectEdit()">Отмена</button>
+              </div>
+            </div>
+          </div>`
+        : `<div class="project-head">
+            <div class="grow">
+              <h2>${escapeHtml(p.name || p.slug)}</h2>
+              ${p.brief ? `<p class="muted">${escapeHtml(p.brief)}</p>` : ''}
+            </div>
+            <div class="project-head-actions">
+              <button class="btn quiet" onclick="startProjectEdit()">Изменить</button>
+              <button class="btn quiet danger" onclick="uiDeleteProject()">Удалить проект</button>
+            </div>
+          </div>`;
+
       document.getElementById('project-detail').innerHTML = `
-        <div class="project-head">
-          <div class="grow">
-            <h2>${escapeHtml(p.name || p.slug)}</h2>
-            ${p.brief ? `<p class="muted">${escapeHtml(p.brief)}</p>` : ''}
-          </div>
-          <button class="btn quiet danger" onclick="uiDeleteProject()">Удалить проект</button>
-        </div>
+        ${headHtml}
         ${phases.length ? progressHtml(phases) : ''}
         <div class="project-cols">
           <section class="panel">
@@ -2854,11 +3110,16 @@
             </div>
           </section>
           <section class="panel">
-            <h3>Детали</h3>
+            <div class="section-head">
+              <h3 style="margin:0;">Детали</h3>
+              ${canConsume ? `<button class="btn sm" onclick="uiConsumeProjectParts()">Списать из инвентаря</button>` : ''}
+            </div>
+            ${budgetHtml}
             ${partsHtml}
             <div class="form-line">
               <input style="flex:1 1 130px;" id="proj-add-part-name" type="text" aria-label="Название детали" placeholder="Новая деталь" />
               <input style="width:72px;" id="proj-add-part-qty" type="number" aria-label="Количество" value="1" min="1" />
+              <input style="width:92px;" id="proj-add-part-price" type="number" aria-label="Цена, ₸" placeholder="Цена, ₸" min="0" />
               <input style="flex:1 1 110px;" id="proj-add-part-notes" type="text" aria-label="Примечание" placeholder="Примечание" />
               <button class="btn" onclick="uiAddPart()">Добавить деталь</button>
             </div>
@@ -2953,17 +3214,166 @@
       if (!selectedProjectSlug) return;
       const part_name = document.getElementById('proj-add-part-name').value.trim();
       if (!part_name) return showToast('Укажи название детали', 'error');
+      const priceRaw = document.getElementById('proj-add-part-price').value.trim();
+      const body = {
+        action: 'add',
+        part_name,
+        quantity: Number(document.getElementById('proj-add-part-qty').value || 1),
+        notes: document.getElementById('proj-add-part-notes').value.trim(),
+      };
+      if (priceRaw !== '') body.price = Math.max(0, Number(priceRaw) || 0);
       try {
         await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/part`, {
           method: 'POST',
-          body: JSON.stringify({
-            action: 'add',
-            part_name,
-            quantity: Number(document.getElementById('proj-add-part-qty').value || 1),
-            notes: document.getElementById('proj-add-part-notes').value.trim(),
-          }),
+          body: JSON.stringify(body),
         });
         showToast('Деталь добавлена в проект', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function startProjectEdit() {
+      editingProjectInfo = true;
+      selectProject(projectsCache.findIndex((p) => p.slug === selectedProjectSlug));
+      document.getElementById('proj-edit-name')?.focus();
+    }
+
+    function cancelProjectEdit() {
+      editingProjectInfo = false;
+      selectProject(projectsCache.findIndex((p) => p.slug === selectedProjectSlug));
+    }
+
+    async function saveProjectEdit() {
+      if (!selectedProjectSlug) return;
+      const name = document.getElementById('proj-edit-name').value.trim();
+      const brief = document.getElementById('proj-edit-brief').value.trim();
+      if (!name) return showToast('Название проекта не может быть пустым', 'error');
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ name, brief }),
+        });
+        editingProjectInfo = false;
+        showToast('Проект обновлён', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function startPhaseEdit(idx) {
+      editingPhaseIdx = idx;
+      selectProject(projectsCache.findIndex((p) => p.slug === selectedProjectSlug));
+      document.getElementById(`proj-edit-phase-${idx}`)?.focus();
+    }
+
+    function cancelPhaseEdit() {
+      editingPhaseIdx = null;
+      selectProject(projectsCache.findIndex((p) => p.slug === selectedProjectSlug));
+    }
+
+    async function savePhaseEdit(phaseNumber) {
+      if (!selectedProjectSlug) return;
+      const title = document.getElementById(`proj-edit-phase-${phaseNumber - 1}`).value.trim();
+      if (!title) return showToast('Название этапа не может быть пустым', 'error');
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/phase`, {
+          method: 'POST',
+          body: JSON.stringify({ phase_number: phaseNumber, new_phase_title: title }),
+        });
+        editingPhaseIdx = null;
+        showToast('Этап обновлён', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function deleteProjectPhase(idx) {
+      const proj = projectsCache.find((p) => p.slug === selectedProjectSlug);
+      const ph = proj?.phases?.[idx];
+      if (!proj || !ph || !confirm(`Удалить этап «${ph.title}»?`)) return;
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(proj.slug)}/phase`, {
+          method: 'POST',
+          body: JSON.stringify({ phase_number: idx + 1, delete: true }),
+        });
+        editingPhaseIdx = null;
+        showToast('Этап удалён', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function startPartEdit(idx) {
+      editingPartIdx = idx;
+      selectProject(projectsCache.findIndex((p) => p.slug === selectedProjectSlug));
+      document.getElementById(`proj-edit-part-name-${idx}`)?.focus();
+    }
+
+    function cancelPartEdit() {
+      editingPartIdx = null;
+      selectProject(projectsCache.findIndex((p) => p.slug === selectedProjectSlug));
+    }
+
+    async function savePartEdit(idx) {
+      const proj = projectsCache.find((p) => p.slug === selectedProjectSlug);
+      const pt = proj?.parts?.[idx];
+      if (!proj || !pt) return;
+      const new_name = document.getElementById(`proj-edit-part-name-${idx}`).value.trim();
+      const quantity = Number(document.getElementById(`proj-edit-part-qty-${idx}`).value || 1);
+      const priceRaw = document.getElementById(`proj-edit-part-price-${idx}`).value.trim();
+      const notes = document.getElementById(`proj-edit-part-notes-${idx}`).value.trim();
+      if (!new_name) return showToast('Укажи название детали', 'error');
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(proj.slug)}/part`, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'update',
+            part_name: pt.name,
+            new_name,
+            quantity,
+            notes,
+            clear_notes: notes === '',
+            price: priceRaw === '' ? 0 : Math.max(0, Number(priceRaw) || 0),
+          }),
+        });
+        editingPartIdx = null;
+        showToast('Деталь обновлена', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function markPartBought(idx) {
+      const proj = projectsCache.find((p) => p.slug === selectedProjectSlug);
+      const pt = proj?.parts?.[idx];
+      if (!proj || !pt) return;
+      const { missing } = partStock(pt);
+      if (!missing) return;
+      try {
+        await apiRequest('/api/inventory', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'add', item_name: pt.name, quantity: missing, notes: pt.notes || '' }),
+        });
+        pulseStar();
+        showToast(`Добавил в инвентарь: ${pt.name}, ${missing} шт.`, 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function uiConsumeProjectParts() {
+      const proj = projectsCache.find((p) => p.slug === selectedProjectSlug);
+      if (!proj || !confirm(`Списать из инвентаря детали, нужные для проекта «${proj.name || proj.slug}»?`)) return;
+      try {
+        const res = await apiRequest(`/api/projects/${encodeURIComponent(proj.slug)}/consume`, { method: 'POST' });
+        showToast(res.message || 'Готово', 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3020,19 +3430,68 @@
 
       rows.forEach(({ it, idx }) => {
         const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td><strong>${escapeHtml(it.name || '')}</strong></td>
-          <td><span class="qty">
-            <button class="btn sm square" title="Убрать одну" aria-label="Убрать одну" onclick="stepInventory(${idx}, -1)">−</button>
-            <output>${Number(it.quantity || 0)}</output>
-            <button class="btn sm square" title="Добавить одну" aria-label="Добавить одну" onclick="stepInventory(${idx}, 1)">+</button>
-          </span></td>
-          <td>${escapeHtml(it.location || '')}</td>
-          <td class="muted">${escapeHtml(it.notes || '')}</td>
-          <td><button class="btn quiet danger sm" onclick="deleteInventory(${idx})">Удалить</button></td>
-        `;
+        if (editingInvIdx === idx) {
+          tr.innerHTML = `
+            <td><input id="inv-edit-name-${idx}" type="text" value="${escapeHtml(it.name || '')}" aria-label="Название" style="width:100%;" /></td>
+            <td><input id="inv-edit-qty-${idx}" type="number" min="0" value="${Number(it.quantity || 0)}" aria-label="Количество" style="width:76px;" /></td>
+            <td><input id="inv-edit-loc-${idx}" type="text" value="${escapeHtml(it.location || '')}" aria-label="Где лежит" style="width:100%;" /></td>
+            <td><input id="inv-edit-notes-${idx}" type="text" value="${escapeHtml(it.notes || '')}" aria-label="Заметка" style="width:100%;" /></td>
+            <td><span class="row-actions">
+              <button class="btn primary sm" onclick="saveInventoryEdit(${idx})">Сохранить</button>
+              <button class="btn quiet sm" onclick="cancelInventoryEdit()">Отмена</button>
+            </span></td>
+          `;
+        } else {
+          tr.innerHTML = `
+            <td><strong>${escapeHtml(it.name || '')}</strong></td>
+            <td><span class="qty">
+              <button class="btn sm square" title="Убрать одну" aria-label="Убрать одну" onclick="stepInventory(${idx}, -1)">−</button>
+              <output>${Number(it.quantity || 0)}</output>
+              <button class="btn sm square" title="Добавить одну" aria-label="Добавить одну" onclick="stepInventory(${idx}, 1)">+</button>
+            </span></td>
+            <td>${escapeHtml(it.location || '')}</td>
+            <td class="muted">${escapeHtml(it.notes || '')}</td>
+            <td><span class="row-actions">
+              <button class="btn quiet sm" onclick="startInventoryEdit(${idx})">Править</button>
+              <button class="btn quiet danger sm" onclick="deleteInventory(${idx})">Удалить</button>
+            </span></td>
+          `;
+        }
         tbody.appendChild(tr);
       });
+    }
+
+    function startInventoryEdit(idx) {
+      editingInvIdx = idx;
+      renderInventory();
+      document.getElementById(`inv-edit-name-${idx}`)?.focus();
+    }
+
+    function cancelInventoryEdit() {
+      editingInvIdx = null;
+      renderInventory();
+    }
+
+    async function saveInventoryEdit(idx) {
+      const it = inventoryCache[idx];
+      if (!it) return;
+      const new_name = document.getElementById(`inv-edit-name-${idx}`).value.trim();
+      const quantity = Number(document.getElementById(`inv-edit-qty-${idx}`).value || 0);
+      const location = document.getElementById(`inv-edit-loc-${idx}`).value.trim();
+      const notes = document.getElementById(`inv-edit-notes-${idx}`).value.trim();
+      if (!new_name) return showToast('Укажи название детали', 'error');
+      if (quantity === 0 && !confirm(`Количество 0 — убрать «${it.name}» из инвентаря?`)) return;
+      try {
+        await apiRequest('/api/inventory', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'edit', item_name: it.name, new_name, quantity, location, notes }),
+        });
+        editingInvIdx = null;
+        showToast('Сохранено в инвентаре', 'ok');
+        await loadInventory();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
     }
 
     async function uiAddInventory() {
@@ -3159,7 +3618,14 @@
         bambuBtn.title = 'Открыть в Bambu Studio';
         bambuBtn.onclick = () => openModelInBambu(m.project_slug, m.filename);
 
-        row.append(info, bambuBtn);
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn quiet danger sm square';
+        delBtn.textContent = '×';
+        delBtn.title = 'Удалить модель';
+        delBtn.setAttribute('aria-label', `Удалить ${m.filename}`);
+        delBtn.onclick = () => deleteModel(m.project_slug, m.filename);
+
+        row.append(info, bambuBtn, delBtn);
         listEl.appendChild(row);
       });
     }
@@ -3254,13 +3720,89 @@
       list.replaceChildren(...notes.map((n) => Object.assign(document.createElement('li'), { textContent: n })));
     }
 
+    function getSpoolPrice() {
+      const el = document.getElementById('cad-spool-price');
+      const v = Number(el ? el.value : localStorage.getItem('nova_spool_price'));
+      return Number.isFinite(v) && v >= 0 ? v : 8000;
+    }
+    window.getSpoolPrice = getSpoolPrice;
+
+    function onSpoolPriceChange() {
+      const price = getSpoolPrice();
+      localStorage.setItem('nova_spool_price', String(price));
+      window.nova3D?.refreshHint?.();
+    }
+
+    function spoolCostNote(grams) {
+      const spool = getSpoolPrice();
+      if (spool <= 0) return `Пластика уйдёт до ${Math.max(1, grams)} г.`;
+      const cost = Math.round((Math.max(1, grams) / 1000) * spool);
+      return `Пластика уйдёт до ${Math.max(1, grams)} г (~${cost.toLocaleString('ru-RU')} ₸).`;
+    }
+
+    async function uploadModelFile(file, targetSlug = null) {
+      if (!file) return;
+      if (!/\.(stl|obj|3mf)$/i.test(file.name)) {
+        return showToast('Можно загружать только .stl, .obj и .3mf', 'error');
+      }
+      if (file.size > 25 * 1024 * 1024) {
+        return showToast('Файл больше 25 МБ', 'error');
+      }
+      const project_slug = targetSlug || document.getElementById('cad-project').value || '_general';
+      try {
+        const data_b64 = await readFileAsBase64(file);
+        const send = (overwrite) => apiRequest('/api/models/upload', {
+          method: 'POST',
+          body: JSON.stringify({ filename: file.name, data_b64, project_slug, overwrite }),
+        });
+        let res;
+        try {
+          res = await send(false);
+        } catch (e) {
+          if (e.status !== 409) throw e;
+          if (!confirm(`${e.message} Заменить её?`)) return;
+          res = await send(true);
+        }
+        await loadModels();
+        if (activeScreen === 'overview') {
+          activeHoloKey = modelKey(res);
+          showHolo(res);
+          renderMindMapNodes();
+        } else {
+          const idx = findModelIndex(res);
+          if (idx >= 0) selectModel(idx);
+        }
+        showToast(`Загружено: ${res.filename}`, 'ok');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function deleteModel(project_slug, filename) {
+      if (!confirm(`Удалить 3D-модель «${filename}»?`)) return;
+      try {
+        await apiRequest(`/api/models/file?project_slug=${encodeURIComponent(project_slug)}&filename=${encodeURIComponent(filename)}`, {
+          method: 'DELETE',
+        });
+        if (activeModel && activeModel.project_slug === project_slug && activeModel.filename === filename) {
+          activeModel = null;
+          document.getElementById('viewer-status').textContent = 'Модель не выбрана';
+          document.getElementById('btn-open-bambu-current').disabled = true;
+        }
+        showToast('Модель удалена', 'ok');
+        await loadModels();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
     async function previewPart(part) {
       const no = ++partPreviewNo;
       try {
         const res = await apiRequest('/api/models/preview', { method: 'POST', body: JSON.stringify(partRequest(part)) });
         if (no !== partPreviewNo || !isParametricPreview) return; // форму уже поменяли
         window.nova3D?.previewStl(Uint8Array.from(atob(res.stl), (c) => c.charCodeAt(0)).buffer, part.key);
-        showCadNotes([...res.notes, `Пластика уйдёт до ${Math.max(1, res.grams)} г.`]);
+        showCadNotes([...res.notes, spoolCostNote(res.grams)]);
       } catch (e) {
         if (no !== partPreviewNo) return;
         showCadNotes([e.message]);
@@ -3298,7 +3840,7 @@
       renderModelsList();
     }
 
-    function selectModel(idx) {
+    async function selectModel(idx) {
       const m = modelsCache[idx];
       if (!m) return;
       activeModel = m;
@@ -3311,6 +3853,30 @@
         showToast('Просмотр 3D ещё загружается', 'error');
       }
       renderModelsList();
+      if (m.part_spec) {
+        await loadPartsCatalog();
+        if (activeModel !== m) return;
+        const sel = document.getElementById('cad-shape');
+        const targetVal = `part:${m.part_spec.part}`;
+        if ([...sel.options].some((o) => o.value === targetVal)) {
+          sel.value = targetVal;
+          const part = currentPart();
+          if (part) {
+            renderPartFields(part);
+            const params = m.part_spec.params || {};
+            document.querySelectorAll('#cad-part-fields [data-param]').forEach((el) => {
+              const key = el.dataset.param;
+              if (!(key in params)) return;
+              const val = params[key];
+              el.value = typeof val === 'boolean' ? (val ? 'да' : 'нет') : String(val);
+            });
+            const nameInput = document.getElementById('cad-name');
+            nameInput.value = m.filename.replace(/\.[^.]+$/, '');
+            const projSel = document.getElementById('cad-project');
+            if ([...projSel.options].some((o) => o.value === m.project_slug)) projSel.value = m.project_slug;
+          }
+        }
+      }
     }
 
     function downloadCurrentModel() {
@@ -3440,7 +4006,44 @@
           <div>${escapeHtml(item.store)}${item.rating ? `, оценка ${escapeHtml(item.rating)}` : ''}</div>
         </div>
       `;
+      const slug = document.getElementById('analog-project')?.value || '_general';
+      const priceVal = Number(item.price_kzt || item.price || 0);
+      if (slug !== '_general' && priceVal > 0) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn sm offer-budget';
+        b.textContent = 'В бюджет проекта';
+        b.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          saveOfferPriceToProject(slug, priceVal);
+        };
+        a.appendChild(b);
+      }
       return a;
+    }
+
+    async function saveOfferPriceToProject(slug, price) {
+      const query = document.getElementById('analog-part')?.value.trim() || lastAnalogsData?.query || '';
+      if (!query) return showToast('Не указана деталь', 'error');
+      const proj = projectsCache.find((p) => p.slug === slug);
+      const match = proj?.parts?.find((p) => {
+        const pn = (p.name || '').toLowerCase();
+        const qn = query.toLowerCase();
+        return pn === qn || pn.includes(qn) || qn.includes(pn);
+      });
+      const part_name = match ? match.name : query;
+      const quantity = match ? Number(match.quantity || 1) : 1;
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(slug)}/part`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'update', part_name, quantity, price }),
+        });
+        showToast(`Цену ${Math.round(price).toLocaleString('ru-RU')} ₸ сохранил в «${part_name}»`, 'ok');
+        await loadMindMapData();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
     }
 
     function renderAnalogsFromCache() {
@@ -3644,38 +4247,65 @@
         <article class="panel">
           <div class="row">
             <strong class="grow clip" title="${escapeHtml(n.filename || '')}">${escapeHtml(n.filename || '')}</strong>
+            <button class="btn quiet sm" onclick="startEditNote(${i})">Править</button>
             <button class="btn quiet danger sm" onclick="deleteNote(${i})">Удалить</button>
           </div>
           <div class="note-text">${escapeHtml(n.content || '')}</div>
         </article>`).join('') || '<p class="muted">Заметок пока нет.</p>';
 
+      const editing = Boolean(editingNoteName);
       body.innerHTML = `
         <div class="panel stack">
-          <div class="field"><label for="note-name-inp">Название</label><input id="note-name-inp" type="text" /></div>
+          <div class="field"><label for="note-name-inp">Название</label><input id="note-name-inp" type="text" ${editing ? 'readonly' : ''} /></div>
           <div class="field"><label for="note-text-inp">Текст</label><textarea id="note-text-inp" rows="4"></textarea></div>
-          <button class="btn primary" onclick="saveNote()">Сохранить заметку</button>
+          <div class="row">
+            <button class="btn primary grow" onclick="saveNote()">${editing ? 'Обновить заметку' : 'Сохранить заметку'}</button>
+            ${editing ? '<button class="btn quiet" onclick="cancelEditNote()">Отмена</button>' : ''}
+          </div>
         </div>
         ${listHtml}
       `;
+    }
+
+    function startEditNote(idx) {
+      const n = notesCache[idx];
+      if (!n) return;
+      editingNoteName = n.filename;
+      renderNotesDrawer();
+      document.getElementById('note-name-inp').value = n.filename;
+      const area = document.getElementById('note-text-inp');
+      area.value = n.content || '';
+      area.focus();
+    }
+
+    function cancelEditNote() {
+      editingNoteName = null;
+      renderNotesDrawer();
     }
 
     async function saveNote() {
       const filename = document.getElementById('note-name-inp').value.trim();
       const content = document.getElementById('note-text-inp').value;
       if (!filename) return showToast('Укажи имя заметки', 'error');
+      const isEditing = editingNoteName === filename;
       try {
         const send = (overwrite) => apiRequest('/api/notes', {
           method: 'POST',
           body: JSON.stringify({ filename, content, overwrite }),
         });
-        try {
-          await send(false);
-        } catch (e) {
-          if (e.status !== 409) throw e;
-          if (!confirm(`${e.message} Заменить её текст?`)) return;
+        if (isEditing) {
           await send(true);
+        } else {
+          try {
+            await send(false);
+          } catch (e) {
+            if (e.status !== 409) throw e;
+            if (!confirm(`${e.message} Заменить её текст?`)) return;
+            await send(true);
+          }
         }
-        showToast('Заметка сохранена', 'ok');
+        editingNoteName = null;
+        showToast(isEditing ? 'Заметка обновлена' : 'Заметка сохранена', 'ok');
         await openDrawer('notes', true);
       } catch (e) {
         showToast(e.message, 'error');
@@ -3848,6 +4478,56 @@
     /* ============================================================
        12. ИНИЦИАЛИЗАЦИЯ
        ============================================================ */
+    const savedSpool = localStorage.getItem('nova_spool_price');
+    if (savedSpool !== null && Number.isFinite(Number(savedSpool)) && Number(savedSpool) >= 0) {
+      document.getElementById('cad-spool-price').value = savedSpool;
+    }
+    function bindFileDrop(el, onFile) {
+      if (!el) return;
+      let depth = 0;
+      const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+      el.addEventListener('dragenter', (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        if (++depth === 1) el.classList.add('drop-active');
+      });
+      el.addEventListener('dragover', (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+      });
+      el.addEventListener('dragleave', (e) => {
+        if (!hasFiles(e)) return;
+        if (--depth <= 0) {
+          depth = 0;
+          el.classList.remove('drop-active');
+        }
+      });
+      el.addEventListener('drop', (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        depth = 0;
+        el.classList.remove('drop-active');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) onFile(file);
+      });
+    }
+
+    bindFileDrop(document.querySelector('#screen-cad .viewer-pane'), (file) => uploadModelFile(file));
+    bindFileDrop(document.getElementById('screen-chat'), async (file) => {
+      if (await attachChatFile(file)) {
+        showToast(`Файл прикреплён: ${file.name}`, 'ok');
+        chatInput.focus();
+      }
+    });
+    bindFileDrop(document.getElementById('screen-overview'), async (file) => {
+      if (/\.(stl|obj|3mf)$/i.test(file.name)) {
+        uploadModelFile(file, selectedProjectSlug || '_general');
+      } else if (await attachChatFile(file)) {
+        switchScreen('chat');
+        showToast(`Файл прикреплён: ${file.name}`, 'ok');
+        chatInput.focus();
+      }
+    });
     initMap();
     loadMindMapData();
     pollState();

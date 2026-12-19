@@ -197,3 +197,23 @@ def test_fake_ui_button_advice_stripped_only_for_files():
     assert drop_false_claims(note_reply, [], "удали заметку тест") == note_reply
     proj_reply = "Удалить проект я не умею — это делается кнопкой на странице."
     assert drop_false_claims(proj_reply, [], "удали проект робот") == proj_reply
+
+
+def test_unsupported_file_actions_reply_immediately(srv, monkeypatch):
+    from chat_logic import unsupported_file_action
+
+    monkeypatch.setattr(srv, "call_ollama_chat", lambda *a, **k: pytest.fail("модель не нужна"))
+    for text in (
+        "удали файл дз.docx на рабочем столе",
+        "переименуй файл дз.txt в отчёт.txt",
+        "перемести файл отчёт.docx в загрузки",
+        "скопируй папку фото",
+    ):
+        assert unsupported_file_action(text)
+        srv.process_chat_worker(text, False)
+        reply = srv.app_state["chat_log"][-1]["text"]
+        assert "не умею" in reply.lower() and "проводник" in reply.lower()
+        assert "кнопк" not in reply.lower()
+
+    for other in ("удали заметку тест", "удали проект робот", "удали модель корпус.stl"):
+        assert unsupported_file_action(other) == ""

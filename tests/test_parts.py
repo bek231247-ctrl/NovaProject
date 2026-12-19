@@ -200,3 +200,22 @@ def test_two_verbs_about_one_model_need_no_retelling():
     done = ("change_3d_model", {}, "Обновил «a.stl»: высота 25 → 30.")
     assert ready_reply("сделай его выше на 5 мм и добавь щели", [done]) == done[2]
     assert ready_reply("сделай его выше и добавь заметку", [done]) is None
+
+
+def test_confirmations_aligned_for_read_note_and_mutating_tools(srv, monkeypatch):
+    (srv.NOTES_DIR / "тест.txt").write_text("секрет", encoding="utf-8")
+    srv.create_project("Тест", phases="этап 1", parts="ESP32 x1")
+    srv.design_part("hook", "крючок")
+
+    asked = []
+    monkeypatch.setattr(srv, "ask_confirmation", lambda desc: asked.append(desc) or False)
+
+    # read_note НЕ спрашивает подтверждение
+    assert "секрет" in srv.read_note("тест")
+    assert asked == []
+
+    # update_project_phase, manage_project_parts и change_3d_model спрашивают и уважают отказ
+    assert "отменено" in srv.update_project_phase("Тест", phase_number=1, done=True)
+    assert "отменено" in srv.manage_project_parts("Тест", "add", "SG90", 2)
+    assert "отменено" in srv.change_3d_model("reach=80", "крючок")
+    assert len(asked) == 3

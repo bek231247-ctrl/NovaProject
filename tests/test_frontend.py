@@ -402,3 +402,76 @@ def test_frontend_calls_only_existing_routes(srv):
     used = set(re.findall(r"/api/[a-z-]+(?:/[a-z-]+)?", html))
     known = {re.sub(r"/\{.*", "", r.path) for r in srv.app.routes}
     assert used <= known
+
+
+def test_chat_textarea_stop_and_code_copy_button(nova):
+    n = nova(reply="```py\nprint(1)\n```")
+    n.page.evaluate("switchScreen('chat')")
+    n.page.wait_for_selector("#messagesList .code-copy")
+    # Кнопка копирования не попадает внутрь <pre>
+    assert n.page.locator("#messagesList pre").text_content() == "print(1)"
+    assert n.page.locator("#messagesList .msg-copy").count() == 1
+    assert n.page.locator("#chatInput").evaluate("el => el.tagName") == "TEXTAREA"
+    n.page.fill("#chatInput", "строка 1")
+    n.page.press("#chatInput", "Shift+Enter")
+    n.page.type("#chatInput", "строка 2")
+    assert "\n" in n.page.input_value("#chatInput")
+    # Кнопка Стоп видна, когда занято, и шлёт POST /api/chat/stop
+    n.page.evaluate("isListening = false; setControlsDisabled(true)")
+    assert n.page.is_visible("#stopChatBtn")
+    n.page.click("#stopChatBtn")
+    n.wait_calls("POST", "/api/chat/stop")
+
+
+def test_model_part_spec_loads_and_deletes(nova):
+    n = nova()
+    n.open_cad()
+    n.page.evaluate("""
+        modelsCache = [{
+            project_slug: 'p1', filename: 'hook.stl', size_kb: 1,
+            url: '/api/models/file?project_slug=p1&filename=hook.stl',
+            part_spec: { part: 'gear', params: { teeth: 30, flat: false } }
+        }];
+        renderModelsList();
+        selectModel(0);
+    """)
+    n.page.wait_for_function("document.getElementById('cad-shape').value === 'part:gear'")
+    n.page.wait_for_function("document.getElementById('cad-p-teeth')?.value === '30'")
+    assert n.page.input_value("#cad-p-flat") == "нет"
+    n.page.click("#models-list [title='Удалить модель']")
+    n.wait_calls("DELETE", "/api/models/file")
+
+
+def test_wheel_zoom_redraws_and_updates_camera(nova):
+    n = nova()
+    n.open_cad()
+    box = n.page.locator("#three-canvas-wrap canvas").bounding_box()
+    before = n.page.locator("#three-canvas-wrap canvas").screenshot()
+    n.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    n.page.mouse.wheel(0, -400)
+    n.page.wait_for_timeout(150)
+    after = n.page.locator("#three-canvas-wrap canvas").screenshot()
+    assert after != before
+
+
+def test_drop_files_on_home_and_chat(nova):
+    n = nova()
+    n.page.wait_for_selector("#screen-overview.active")
+    # Перетаскивание .txt на главную прикрепляет его и открывает чат
+    n.page.evaluate("""() => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['привет'], 'note.txt', { type: 'text/plain' }));
+        document.getElementById('screen-overview').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }""")
+    n.page.wait_for_selector("#screen-chat.active")
+    n.page.wait_for_selector("#chatAttachBar:not([hidden])")
+    assert "note.txt" in n.page.inner_text("#chatAttachName")
+
+    # Перетаскивание .stl на главную загружает модель в выбранный проект
+    n.page.evaluate("""() => {
+        switchScreen('overview');
+        const dt = new DataTransfer();
+        dt.items.add(new File(['solid x'], 'drop.stl', { type: 'application/octet-stream' }));
+        document.getElementById('screen-overview').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    }""")
+    n.wait_calls("POST", "/api/models/upload")

@@ -164,6 +164,30 @@ def lost_result(reply: str, calls: List[Call]) -> str:
 _CLAIM = re.compile(r"\b(?:сделал|записал|сохранил|добавил|создал|внёс|внес)\w{0,2}\b[^.!?\n]*(?:заметк|инвентар|проект|напоминан)", re.IGNORECASE)
 _CLAIM_FILE = re.compile(r"\b(?:сделал|записал|сохранил|добавил|создал|переименовал|удалил|перен[её]с|скопировал|открыл|запустил)а?\b", re.IGNORECASE)
 _UI_ENTITIES = re.compile(r"заметк|проект|напоминан|инвентар", re.IGNORECASE)
+_UNSUPPORTED_FILE_OP = re.compile(
+    r"^\W*(?:nova|нова)?\W*(?:пожалуйста\W+)?(?P<op>удал\w*|переимену\w*|перемест\w*|перенес\w*|скопиру\w*)\s+"
+    r"(?:этот\s+|мой\s+)?(?:файл\w*|папк\w*|документ\w*)\b",
+    re.IGNORECASE,
+)
+
+
+def unsupported_file_action(user_text: str) -> str:
+    """Мгновенный честный отказ для удаления/переименования/переноса/копирования обычных файлов."""
+    if not user_text or _UI_ENTITIES.search(user_text) or re.search(r"\bмодел|\bstl\b", user_text, re.IGNORECASE):
+        return ""
+    m = _UNSUPPORTED_FILE_OP.search(user_text)
+    if not m:
+        return ""
+    op = m.group("op").lower()
+    if op.startswith("удал"):
+        verb = "Удалять"
+    elif op.startswith("переимену"):
+        verb = "Переименовывать"
+    elif op.startswith("скопиру"):
+        verb = "Копировать"
+    else:
+        verb = "Переносить"
+    return f"{verb} файлы и папки на компьютере я не умею — сделай это вручную в Проводнике."
 _FAKE_UI_BTN = re.compile(
     r"кнопк\w*[^.!?\n]*(?:страниц|сайт|интерфейс)|(?:на|через)\s+(?:страниц|сайт)[еу][^.!?\n]*кнопк",
     re.IGNORECASE,
