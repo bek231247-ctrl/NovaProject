@@ -32,7 +32,8 @@ def browser():
 
 
 class Nova:
-    def __init__(self, browser, xss=False, accept=True, **ctx):
+    def __init__(self, browser, xss=False, accept=True, confirm=None, **ctx):
+        self.confirm = confirm
         self.log, self.errors, self.dialogs, self.held = [], [], [], []
         self.busy, self.hold = 0, None
         self.v = (lambda s: s + XSS) if xss else (lambda s: s)
@@ -83,7 +84,7 @@ class Nova:
         out = {"ok": True}
         if path == "/api/state":
             self.busy = max(0, self.busy - 1)
-            out = {"assistant_name": "Nova", "busy": self.busy > 0, "listening": False, "status_text": v("s"), "tts_enabled": False, "tts_voice": v("Pavel"), "stt_provider": "auto", "mic_seconds": 5, "pending_confirmation": None, "chat_log": [{"id": "1", "role": "assistant", "text": v("hi"), "time": "1"}]}
+            out = {"assistant_name": "Nova", "busy": self.busy > 0, "listening": False, "status_text": v("s"), "tts_enabled": False, "tts_voice": v("Pavel"), "stt_provider": "auto", "mic_seconds": 5, "pending_confirmation": self.confirm, "chat_log": [{"id": "1", "role": "assistant", "text": v("hi"), "time": "1"}]}
         elif path == "/api/chat":
             self.busy = 3
         elif path == "/api/projects":
@@ -223,6 +224,7 @@ def test_no_html_injection(nova):
         "projects": ["projects-list", "project-detail"],
         "inventory": ["inv-tbody"],
         "cad": ["models-list"],
+        "prices": ["analog-saved-list"],
     }
     for screen, ids in screens.items():
         n.page.evaluate("s => switchScreen(s)", screen)
@@ -234,13 +236,53 @@ def test_no_html_injection(nova):
     n.page.evaluate("document.getElementById('analog-part').value = 'q'; searchAnalogsLive()")
     n.page.wait_for_function(shown, arg="analog-results")
     n.page.wait_for_function(shown, arg="mm-analogs-body")
-    n.page.evaluate("document.getElementById('analog-saved').open = true")
-    n.page.wait_for_function(shown, arg="analog-saved-list")
     assert n.page.evaluate("[...document.querySelectorAll('#analog-saved-list a')].map(a => a.href)") == ["https://kaspi.kz/x"]
     n.page.wait_for_function(shown, arg="ttsVoiceLabel")
     assert n.page.evaluate("document.querySelectorAll('img[src=x]').length") == 0
     assert n.page.evaluate("window.__x || 0") == 0
     assert n.page.evaluate("[...document.querySelectorAll('a')].filter(a => a.href.startsWith('javascript')).length") == 0
+
+
+@pytest.mark.parametrize("screen", ["overview", "chat", "projects", "cad", "prices", "inventory"])
+def test_confirmation_visible_on_every_screen(nova, screen):
+    n = nova(confirm={"id": "c1", "description": "Удалить проект?"})
+    n.page.click(f'[data-screen="{screen}"]')
+    assert n.page.inner_text("#confirmDesc") == "Удалить проект?"
+    n.page.click("#allowBtn")
+    n.wait_calls("POST", "/api/confirm")
+    assert [json.loads(body) for _, p, body in n.log if p == "/api/confirm"] == [{"id": "c1", "approved": True}]
+
+
+def test_missing_part_opens_price_search(nova):
+    n = nova()
+    n.page.click("#mm-parts-body button")
+    n.page.wait_for_selector("#screen-prices.active .offer-card")
+    sent = [json.loads(body) for _, p, body in n.log if p == "/api/analogs/search"]
+    assert sent == [{"part_name": "ESP", "specs": "n", "project_slug": "p1"}]
+
+
+def test_map_card_drag_and_reset(nova):
+    n = nova()
+    n.page.wait_for_selector("#mm-files-body .mm-item")
+    home = n.page.locator("#node-notes").bounding_box()
+    head = n.page.locator("#node-notes .mm-head h3").bounding_box()
+    n.page.mouse.move(head["x"] + 5, head["y"] + 5)
+    n.page.mouse.down()
+    n.page.mouse.move(head["x"] + 45, head["y"] - 25)
+    n.page.mouse.up()
+    moved = n.page.locator("#node-notes").bounding_box()
+    assert (round(moved["x"] - home["x"]), round(moved["y"] - home["y"])) == (40, -30)
+    n.page.click("#mapReset")
+    assert n.page.locator("#node-notes").bounding_box() == home
+    assert n.page.is_hidden("#mapReset")
+
+
+@pytest.mark.parametrize("width", [400, 900, 1366])
+def test_no_horizontal_scroll(nova, width):
+    n = nova(viewport={"width": width, "height": 700})
+    for screen in ["overview", "chat", "projects", "cad", "prices", "inventory"]:
+        n.page.evaluate("s => switchScreen(s)", screen)
+        assert n.page.evaluate("[document.documentElement.scrollWidth, document.querySelector('.workspace').scrollWidth - document.querySelector('.workspace').clientWidth]") == [width, 0], screen
 
 
 def test_reduced_motion_still_renders(nova):
