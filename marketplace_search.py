@@ -494,7 +494,7 @@ def _llm_fallback_extract(
     kwargs: dict[str, Any] = {
         "model": model_name,
         "messages": [{"role": "user", "content": prompt}],
-        "options": {"temperature": 0.0, "num_predict": 350, "num_ctx": 8192},
+        "options": {"temperature": 0.0, "num_predict": 350, "num_ctx": 12288},
         "format": "json",
     }
     try:

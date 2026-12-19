@@ -335,6 +335,12 @@
     .cad-side h2 { margin-bottom: 14px; }
     .cad-side section + section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--rule); }
     .cad-actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; margin-top: 16px; }
+    .cad-notes { margin: 12px 0 0; padding-left: 18px; font-size: 14px; color: var(--ink-2); }
+    .cad-notes li + li { margin-top: 4px; }
+    #cad-part-fields { display: contents; }
+    .msg-model { display: block; width: min(320px, 100%); margin-top: 10px; padding: 0; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--sheet-2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .msg-model img { display: block; width: 100%; aspect-ratio: 16 / 10; background: #0f3f3d; }
+    .msg-model span { display: block; padding: 8px 12px; }
     .model-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 0; border-radius: 6px; }
     .model-row.active { background: var(--sheet-2); box-shadow: inset 4px 0 0 var(--mark); }
     .model-info { flex: 1; min-width: 0; padding: 6px 4px 6px 12px; border: 0; border-radius: 6px; background: none; text-align: left; }
@@ -673,6 +679,7 @@
                     <option value="bracket">Г-образный кронштейн</option>
                   </select>
                 </div>
+                <div id="cad-part-fields"></div>
                 <div class="field"><label for="cad-w" id="cad-w-label">Ширина, мм</label><input id="cad-w" type="number" value="60" min="5" max="500" oninput="onCadParamChange()" /></div>
                 <div class="field"><label for="cad-d">Глубина, мм</label><input id="cad-d" type="number" value="40" min="5" max="500" oninput="onCadParamChange()" /></div>
                 <div class="field"><label for="cad-h">Высота, мм</label><input id="cad-h" type="number" value="25" min="3" max="500" oninput="onCadParamChange()" /></div>
@@ -680,6 +687,7 @@
                 <div class="field full"><label for="cad-name">Название файла</label><input id="cad-name" type="text" value="esp32_case" oninput="onCadParamChange()" /></div>
                 <div class="field full"><label for="cad-project">Куда сохранить</label><select id="cad-project"><option value="_general">Общая папка</option></select></div>
               </div>
+              <ul class="cad-notes" id="cad-notes" role="status" hidden></ul>
               <div class="cad-actions">
                 <button class="btn primary" onclick="saveCurrentModel()">Сохранить в проект</button>
                 <button class="btn" onclick="downloadCurrentModel()" title="Скачать модель, которая сейчас на экране">Скачать</button>
@@ -961,6 +969,47 @@
       }
     }
 
+    function previewStl(buffer, shape) {
+      const shouldFit = !currentObject || lastPreviewShape !== shape;
+      lastPreviewShape = shape;
+      loadToken++;
+      clearCurrent();
+      const geometry = stlLoader.parse(buffer);
+      geometry.rotateX(-Math.PI / 2);
+      currentObject = new THREE.Mesh(geometry, makeStandardMat());
+      scene.add(currentObject);
+      if (shouldFit) fitCamera(currentObject);
+      else updateHintFromObject(currentObject);
+    }
+
+    // Картинка модели для чата: отдельная сцена, чтобы не трогать открытую модель
+    async function thumbnail(url, width = 640, height = 400) {
+      const geometry = await stlLoader.loadAsync(url);
+      geometry.rotateX(-Math.PI / 2);
+      geometry.computeBoundingSphere();
+      const { center, radius } = geometry.boundingSphere;
+      const shot = new THREE.Scene();
+      shot.background = new THREE.Color(0x0f3f3d);
+      shot.add(new THREE.AmbientLight(0xe3efea, 1.1));
+      const sun = new THREE.DirectionalLight(0xffffff, 2.4);
+      sun.position.set(1, 2, 0.6);
+      shot.add(sun);
+      const material = new THREE.MeshStandardMaterial({ color: 0xf1f4ee, roughness: 0.6, flatShading: true });
+      shot.add(new THREE.Mesh(geometry, material));
+      const eye = new THREE.PerspectiveCamera(35, width / height, radius / 50, radius * 20);
+      eye.position.copy(center).add(new THREE.Vector3(0.6, 0.55, 0.6).normalize().multiplyScalar(radius * 3.4));
+      eye.lookAt(center);
+      const camera3 = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      camera3.setSize(width, height, false);
+      camera3.render(shot, eye);
+      const picture = camera3.domElement.toDataURL('image/png');
+      geometry.dispose();
+      material.dispose();
+      camera3.dispose();
+      camera3.forceContextLoss();
+      return picture;
+    }
+
     function exportCurrentSTL(filename = 'model.stl') {
       if (!currentObject) return false;
       const safeName = filename.toLowerCase().endsWith('.stl') ? filename : `${filename}.stl`;
@@ -1230,6 +1279,8 @@
     window.nova3D = {
       loadModelUrl,
       updateParametricPreview,
+      previewStl,
+      thumbnail,
       exportCurrentSTL,
       toggleWireframe,
       resetCamera,
@@ -1461,6 +1512,7 @@
       if (name === 'projects') loadProjects();
       if (name === 'inventory') loadInventory();
       if (name === 'cad') {
+        loadPartsCatalog();
         loadProjectsForSelect();
         loadModels();
       }
@@ -2028,6 +2080,36 @@
         .trim();
     }
 
+    function createModelCard(model) {
+      const card = document.createElement('button');
+      card.className = 'msg-model';
+      card.onclick = () => showModel(model);
+      const label = document.createElement('span');
+      label.textContent = `Покрутить ${model.filename}`;
+      card.append(label);
+      const draw = () => window.nova3D.thumbnail(`${model.url}&t=${Date.now()}`).then((src) => {
+        const img = document.createElement('img');
+        img.alt = `Модель ${model.filename}`;
+        img.src = src;
+        card.prepend(img);
+        const scroll = document.getElementById('chatScroll');
+        if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 400) scroll.scrollTop = scroll.scrollHeight;
+      }).catch(() => {}); // модель могли удалить: останется кнопка
+      if (window.nova3D) draw();
+      else window.addEventListener('nova3d-ready', draw, { once: true });
+      return card;
+    }
+
+    async function showModel(model) {
+      isParametricPreview = false;
+      activeModel = model;
+      switchScreen('cad');
+      await loadModels();
+      const idx = findModelIndex(model);
+      if (idx < 0) showToast('Этой модели уже нет', 'error');
+      else selectModel(idx);
+    }
+
     function createMessageElement(m) {
       const row = document.createElement('div');
       row.className = `msg-row ${m.role}`;
@@ -2046,6 +2128,7 @@
         txt.textContent = m.text;
         bubble.appendChild(txt);
       }
+      if (m.model) bubble.appendChild(createModelCard(m.model));
       if (m.time) {
         const t = document.createElement('div');
         t.className = 'msg-time';
@@ -2686,8 +2769,112 @@
       };
     }
 
+    let partsCatalog = null;
+    let partPreviewTimer = null;
+    let partPreviewNo = 0;
+
+    async function loadPartsCatalog() {
+      if (partsCatalog) return;
+      try {
+        partsCatalog = (await apiRequest('/api/models/catalog')).parts || [];
+      } catch (_) {
+        return; // простые формы работают и без списка
+      }
+      const group = document.createElement('optgroup');
+      group.label = 'Готовые детали';
+      for (const p of partsCatalog) group.append(new Option(p.title, `part:${p.key}`));
+      document.getElementById('cad-shape').append(group);
+    }
+
+    function currentPart() {
+      const value = document.getElementById('cad-shape').value;
+      return value.startsWith('part:') ? partsCatalog?.find((p) => `part:${p.key}` === value) : null;
+    }
+
+    const OPTION_NAMES = {
+      none: 'Нет', esp32: 'ESP32 DevKit', nano: 'Arduino Nano', uno: 'Arduino Uno', rpi4: 'Raspberry Pi 4',
+      'type-c': 'USB-C', micro: 'Micro-USB', 'usb-b': 'USB-B',
+    };
+
+    function renderPartFields(part) {
+      const box = document.getElementById('cad-part-fields');
+      if (box.dataset.part === (part?.key || '')) return;
+      box.dataset.part = part?.key || '';
+      box.replaceChildren();
+      // Имя файла подставляем по детали, пока его не вписали вручную
+      const nameInput = document.getElementById('cad-name');
+      if (nameInput.value === (nameInput.dataset.auto || nameInput.defaultValue)) {
+        nameInput.value = nameInput.dataset.auto = part ? part.title.toLowerCase().replace(/\s+/g, '_') : nameInput.defaultValue;
+      }
+      for (const id of ['cad-w', 'cad-d', 'cad-h', 'cad-wall']) document.getElementById(id).closest('.field').hidden = Boolean(part);
+      for (const p of part?.params || []) {
+        const field = document.createElement('div');
+        field.className = 'field';
+        const label = document.createElement('label');
+        label.htmlFor = `cad-p-${p.key}`;
+        label.textContent = p.label;
+        let input;
+        if (p.options.length || typeof p.default === 'boolean') {
+          input = document.createElement('select');
+          const options = p.options.length ? p.options.map((o) => [OPTION_NAMES[o] || o, o]) : [['Да', 'да'], ['Нет', 'нет']];
+          for (const [text, value] of options) input.append(new Option(text, value));
+          input.value = typeof p.default === 'boolean' ? (p.default ? 'да' : 'нет') : p.default;
+        } else {
+          input = document.createElement('input');
+          input.type = 'number';
+          Object.assign(input, { min: p.min, max: p.max, step: 'any' });
+          if (p.required && !p.default) input.placeholder = 'Укажи';
+          else input.value = p.default;
+        }
+        input.id = `cad-p-${p.key}`;
+        input.dataset.param = p.key;
+        input.addEventListener('input', () => onCadParamChange());
+        field.append(label, input);
+        box.append(field);
+      }
+    }
+
+    function partRequest(part) {
+      const params = {};
+      document.querySelectorAll('#cad-part-fields [data-param]').forEach((el) => { if (el.value !== '') params[el.dataset.param] = el.value; });
+      const { name, project_slug } = getCadFormParams();
+      return { part: part.key, params, name, project_slug };
+    }
+
+    function showCadNotes(notes) {
+      const list = document.getElementById('cad-notes');
+      list.hidden = !notes.length;
+      list.replaceChildren(...notes.map((n) => Object.assign(document.createElement('li'), { textContent: n })));
+    }
+
+    async function previewPart(part) {
+      const no = ++partPreviewNo;
+      try {
+        const res = await apiRequest('/api/models/preview', { method: 'POST', body: JSON.stringify(partRequest(part)) });
+        if (no !== partPreviewNo || !isParametricPreview) return; // форму уже поменяли
+        window.nova3D?.previewStl(Uint8Array.from(atob(res.stl), (c) => c.charCodeAt(0)).buffer, part.key);
+        showCadNotes([...res.notes, `Пластика уйдёт до ${Math.max(1, res.grams)} г.`]);
+      } catch (e) {
+        if (no === partPreviewNo) showCadNotes([e.message]);
+      }
+    }
+
     function onCadParamChange(forceFit = false) {
+      const part = currentPart();
+      renderPartFields(part);
       const params = getCadFormParams();
+      clearTimeout(partPreviewTimer);
+      partPreviewNo++;
+      if (part) {
+        isParametricPreview = true;
+        activeModel = null;
+        document.getElementById('viewer-status').textContent = `${params.name}.stl, ещё не сохранена`;
+        document.getElementById('btn-open-bambu-current').disabled = true;
+        partPreviewTimer = setTimeout(() => previewPart(part), 250);
+        renderModelsList();
+        return;
+      }
+      showCadNotes([]);
       const round = ['cylinder', 'tube'].includes(params.shape);
       document.getElementById('cad-w-label').textContent = round ? 'Диаметр, мм' : 'Ширина, мм';
       document.getElementById('cad-d').disabled = round;
@@ -2734,9 +2921,10 @@
 
     async function saveCurrentModel() {
       const params = getCadFormParams();
-      const send = (overwrite) => apiRequest('/api/models/generate', {
+      const part = currentPart();
+      const send = (overwrite) => apiRequest(part ? '/api/models/part' : '/api/models/generate', {
         method: 'POST',
-        body: JSON.stringify({ ...params, overwrite }),
+        body: JSON.stringify({ ...(part ? partRequest(part) : params), overwrite }),
       });
       try {
         let res;

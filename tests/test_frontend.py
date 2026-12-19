@@ -1,4 +1,5 @@
 """Фронтенд в headless Chromium с подменённым API: настоящий сервер и данные не нужны."""
+import base64
 import io
 import json
 import re
@@ -85,6 +86,17 @@ class Nova:
         if path == "/api/state":
             self.busy = max(0, self.busy - 1)
             out = {"assistant_name": "Nova", "busy": self.busy > 0, "listening": False, "status_text": v("s"), "tts_enabled": False, "tts_voice": v("Pavel"), "stt_provider": "auto", "mic_seconds": 5, "pending_confirmation": self.confirm, "chat_log": [{"id": "1", "role": "assistant", "text": v(self.reply), "time": "1"}]}
+        elif path == "/api/models/catalog":
+            out = {"parts": [
+                {"key": "gear", "title": v("Шестерня"), "params": [
+                    {"key": "teeth", "label": v("Зубья"), "default": 0, "min": 8, "max": 200, "options": [], "step": 1, "required": True},
+                    {"key": "flat", "label": "Лыска", "default": True, "min": 0, "max": 0, "options": [], "step": 1, "required": False}]}]}
+        elif path == "/api/models/preview":
+            if "teeth" not in json.loads(req.post_data)["params"]:
+                return route.fulfill(status=422, json={"detail": v("Не хватает размера: зубья.")})
+            out = {"stl": base64.b64encode(CYLINDER).decode(), "notes": [v("Совет")], "grams": 7}
+        elif path == "/api/models/part":
+            out = self.model("a.stl")
         elif path == "/api/chat":
             self.busy = 3
         elif path == "/api/projects":
@@ -307,6 +319,36 @@ def test_reply_is_shown_while_it_is_written(nova):
     assert box.locator("strong").inner_text() == "150 Ом" and box.locator("img").count() == 0
     n.page.evaluate(show, "")
     assert box.is_hidden()
+
+
+def test_ready_part_form_previews_and_saves(nova):
+    n = nova(xss=True)
+    n.page.evaluate("switchScreen('cad')")
+    n.page.wait_for_selector("#cad-shape option[value='part:gear']", state="attached")
+    n.page.select_option("#cad-shape", "part:gear")
+    n.page.wait_for_function("document.getElementById('cad-notes').textContent.includes('Не хватает')")
+    assert n.page.is_hidden("#cad-w") and n.page.locator("#cad-part-fields img").count() == 0
+    n.page.fill("#cad-p-teeth", "24")
+    n.page.wait_for_function("document.getElementById('cad-notes').textContent.includes('до 7 г')")
+    assert n.page.evaluate(MESHES) == 1
+    n.page.click("text=Сохранить в проект")
+    n.wait_calls("POST", "/api/models/part")
+    body = next(json.loads(b) for m, p, b in n.log if p == "/api/models/part")
+    assert body["part"] == "gear" and body["params"] == {"teeth": "24", "flat": "да"}
+    n.page.select_option("#cad-shape", "box")
+    assert n.page.is_visible("#cad-w") and n.page.locator("#cad-part-fields input").count() == 0
+    assert n.page.evaluate("window.__x") is None and not n.errors
+
+
+def test_model_card_in_chat_opens_viewer(nova):
+    n = nova()
+    n.page.evaluate("switchScreen('chat')")
+    n.page.evaluate("m => syncChatView([{id: 'm', role: 'assistant', text: 'Собрал', model: m}], false, false, false)", n.model("b.stl"))
+    n.page.wait_for_selector(".msg-model img")
+    n.page.click(".msg-model")
+    n.page.wait_for_function("document.getElementById('viewer-status').textContent.startsWith('b.stl')")
+    n.page.wait_for_function(MESHES + " === 1")
+    assert not n.errors
 
 
 @pytest.mark.parametrize("width", [400, 900, 1366])

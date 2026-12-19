@@ -4,7 +4,10 @@ pydantic==2.14.4
 ollama==0.6.5
 psutil==7.2.2
 trimesh==5.2.5
+manifold3d==4.0.0
 numpy==2.5.5
+pypdf==7.4.2
+httpx==0.29.0
 scipy==1.18.1
 playwright==1.66.0
 pyttsx3==2.99
