@@ -1,0 +1,4891 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nova — Supernova Workspace</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2303050c'/%3E%3Ccircle cx='32' cy='32' r='21' fill='%233b82f6' fill-opacity='0.3'/%3E%3Cpath d='M32 8 C34 25 39 30 56 32 C39 34 34 39 32 56 C30 39 25 34 8 32 C25 30 30 25 32 8 Z' fill='%23ffffff'/%3E%3C/svg%3E"
+  />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    :root {
+      /* Космическая чёрно-белая база + синее свечение Сверхновой */
+      --bg: #03050a;
+      --bg-deep: #060a14;
+      --rail: rgba(7, 10, 19, 0.92);
+      --surface: rgba(11, 15, 27, 0.84);
+      --surface-solid: #0d1220;
+      --surface-2: rgba(19, 27, 48, 0.88);
+      --border: rgba(148, 189, 255, 0.16);
+      --border-strong: rgba(148, 197, 255, 0.36);
+
+      --white: #ffffff;
+      --black: #03050a;
+      --text: #f5f7ff;
+      --text-secondary: #a8b6d4;
+      --text-muted: #6c7b99;
+
+      /* Акценты Сверхновой */
+      --nova-blue: #3b82f6;
+      --nova-glow: #60a5fa;
+      --nova-ice: #dbeafe;
+      --nova-deep: rgba(37, 99, 235, 0.24);
+
+      --danger: #f87171;
+      --ok: #4ade80;
+      --warn: #fbbf24;
+      --bambu: #00ae42;
+      --bambu-hover: #00c44a;
+
+      --radius-sm: 9px;
+      --radius-md: 14px;
+      --radius-lg: 18px;
+      --font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Скроллбары */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(96, 165, 250, 0.28); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(96, 165, 250, 0.52); }
+
+    /* ============================================================
+       КОСМИЧЕСКИЙ ФОН (ДЛЯ ОБОИХ ДИЗАЙНОВ)
+       ============================================================ */
+    #starfield-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    /* Тонкая сотовая HUD-сетка + голубое свечение туманности */
+    .cosmic-hex-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      opacity: 0.44;
+      background-image:
+        radial-gradient(680px circle at 50% 42%, rgba(59, 130, 246, 0.16), transparent 66%),
+        radial-gradient(360px circle at 50% 42%, rgba(255, 255, 255, 0.05), transparent 52%),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0 L56 16.17 L56 48.5 L28 64.67 L0 48.5 L0 16.17 Z M28 64.67 L28 97' fill='none' stroke='%2360a5fa' stroke-opacity='0.095' stroke-width='1'/%3E%3C/svg%3E");
+      background-size: 100% 100%, 100% 100%, 56px 97px;
+      transition: opacity 0.35s ease;
+    }
+    body.mode-classic .cosmic-hex-overlay { opacity: 0.2; }
+
+    /* ============================================================
+       КАРКАС ПРИЛОЖЕНИЯ (ДВА ПЕРЕКЛЮЧАЕМЫХ РЕЖИМА)
+       ============================================================ */
+    .app-shell {
+      position: relative;
+      z-index: 2;
+      height: 100vh;
+      width: 100vw;
+      display: grid;
+    }
+
+    body.mode-hud .app-shell {
+      grid-template-columns: 1fr;
+      grid-template-rows: 58px 1fr;
+    }
+    body.mode-hud .sidebar { display: none; }
+    body.mode-hud .hud-topbar { display: flex; }
+
+    body.mode-classic .app-shell {
+      grid-template-columns: 68px 1fr;
+      grid-template-rows: 1fr;
+    }
+    body.mode-classic .hud-topbar { display: none; }
+    body.mode-classic .sidebar { display: flex; }
+
+    /* ============================================================
+       ВЕРХНЯЯ ПАНЕЛЬ HUD (ОСНОВНОЙ ДИЗАЙН)
+       ============================================================ */
+    .hud-topbar {
+      height: 58px;
+      padding: 0 18px;
+      background: rgba(5, 8, 17, 0.86);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid var(--border);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      z-index: 40;
+      box-shadow: 0 6px 28px rgba(0, 0, 0, 0.58);
+    }
+
+    .hud-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .hud-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--white);
+      color: var(--black);
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      box-shadow: 0 0 20px rgba(96, 165, 250, 0.55);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .hud-logo:hover { transform: scale(1.06); box-shadow: 0 0 28px rgba(96, 165, 250, 0.8); }
+    .hud-logo.thinking svg { animation: sparkPulse 1.5s ease-in-out infinite; }
+
+    .hud-crumb {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .hud-crumb strong {
+      color: var(--white);
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+    .hud-project-select {
+      background: rgba(13, 20, 38, 0.88);
+      border: 1px solid var(--border-strong);
+      color: var(--white);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      max-width: 210px;
+      cursor: pointer;
+    }
+    .hud-project-select:hover { border-color: var(--nova-glow); }
+
+    .hud-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 12px;
+      background: rgba(10, 15, 28, 0.8);
+      border: 1px solid var(--border);
+    }
+    .hud-tab {
+      padding: 6px 13px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: 0.16s ease;
+      white-space: nowrap;
+    }
+    .hud-tab:hover { color: var(--white); background: rgba(96, 165, 250, 0.12); }
+    .hud-tab.active {
+      background: var(--white);
+      color: var(--black);
+      font-weight: 600;
+      box-shadow: 0 0 18px rgba(96, 165, 250, 0.48);
+    }
+    .hud-tab .tab-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--nova-glow);
+      box-shadow: 0 0 8px var(--nova-glow);
+    }
+    .hud-tab.active .tab-dot { background: var(--nova-blue); }
+
+    .hud-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .hud-mini-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(13, 18, 33, 0.8);
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    .hud-mini-btn svg {
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .hud-mini-btn:hover {
+      color: var(--white);
+      border-color: var(--nova-glow);
+      background: rgba(59, 130, 246, 0.18);
+      box-shadow: 0 0 14px rgba(59, 130, 246, 0.28);
+    }
+    .hud-mini-btn.active {
+      background: var(--white);
+      color: var(--black);
+      border-color: var(--white);
+    }
+
+    .mode-switch-pill {
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: rgba(17, 27, 52, 0.8);
+      color: var(--nova-ice);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: 0.18s ease;
+      white-space: nowrap;
+    }
+    .mode-switch-pill:hover {
+      background: var(--white);
+      color: var(--black);
+      border-color: var(--white);
+      box-shadow: 0 0 22px rgba(96, 165, 250, 0.55);
+    }
+
+    /* ============================================================
+       ЛЕВАЯ ПАНЕЛЬ (КЛАССИЧЕСКИЙ РЕЖИМ — ВТОРОСТЕПЕННЫЙ)
+       ============================================================ */
+    .sidebar {
+      background: var(--rail);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px 0;
+      gap: 8px;
+      z-index: 30;
+    }
+
+    .logo-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: var(--white);
+      color: var(--black);
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      margin-bottom: 6px;
+      box-shadow: 0 0 22px rgba(59, 130, 246, 0.4);
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+    .logo-btn:hover { transform: scale(1.05); box-shadow: 0 0 30px rgba(96, 165, 250, 0.7); }
+    .logo-btn.thinking svg { animation: sparkPulse 1.6s ease-in-out infinite; }
+
+    .rail-divider { width: 28px; height: 1px; background: var(--border); margin: 4px 0; }
+    .rail-group { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .rail-bottom { margin-top: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+
+    .icon-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 11px;
+      background: transparent;
+      color: var(--text-secondary);
+      border: 1px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: 0.15s ease;
+    }
+    .icon-btn svg {
+      width: 19px;
+      height: 19px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .icon-btn:hover:not(:disabled) {
+      background: rgba(59, 130, 246, 0.16);
+      color: var(--white);
+      border-color: var(--border-strong);
+      box-shadow: 0 0 14px rgba(59, 130, 246, 0.28);
+    }
+    .icon-btn.active {
+      background: var(--white);
+      color: var(--black);
+      border-color: var(--white);
+      box-shadow: 0 0 18px rgba(96, 165, 250, 0.48);
+    }
+    .icon-btn.highlight-blue {
+      color: var(--nova-glow);
+      border-color: rgba(96, 165, 250, 0.4);
+      background: rgba(59, 130, 246, 0.14);
+    }
+    .icon-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    [data-tooltip]::after {
+      content: attr(data-tooltip);
+      position: absolute;
+      left: calc(100% + 12px);
+      top: 50%;
+      transform: translateY(-50%) translateX(-4px);
+      background: var(--white);
+      color: var(--black);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 7px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65), 0 0 14px rgba(96, 165, 250, 0.38);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+      z-index: 120;
+    }
+    [data-tooltip]:hover::after { opacity: 1; transform: translateY(-50%) translateX(0); }
+    .icon-btn.active[data-tooltip]::after { opacity: 0; pointer-events: none; }
+
+    /* ============================================================
+       НАСТРОЙКИ ГОЛОСА (POPOVER)
+       ============================================================ */
+    .settings-popover {
+      position: fixed;
+      width: 268px;
+      background: rgba(9, 13, 25, 0.96);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.82), 0 0 28px rgba(59, 130, 246, 0.24);
+      display: none;
+      flex-direction: column;
+      gap: 13px;
+      z-index: 95;
+    }
+    body.mode-classic .settings-popover { left: 78px; bottom: 16px; top: auto; right: auto; }
+    body.mode-hud .settings-popover { top: 66px; right: 18px; left: auto; bottom: auto; }
+    .settings-popover.open { display: flex; }
+    .popover-title { font-size: 13px; font-weight: 600; padding-bottom: 8px; border-bottom: 1px solid var(--border); color: var(--white); }
+    .setting-row { display: flex; flex-direction: column; gap: 5px; }
+    .setting-row label { font-size: 12px; color: var(--text-secondary); }
+    .setting-toggle { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+    .setting-toggle input { width: 16px; height: 16px; accent-color: var(--nova-glow); cursor: pointer; }
+
+    /* ============================================================
+       ОСНОВНАЯ ОБЛАСТЬ ЭКРАНОВ
+       ============================================================ */
+    .workspace {
+      position: relative;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: transparent;
+    }
+
+    .screen {
+      display: none;
+      height: 100%;
+      width: 100%;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .screen.active { display: flex; }
+
+    /* В режиме HUD открытые экраны выглядят как стеклянные космические панели поверх звёзд */
+    body.mode-hud .screen:not(#screen-overview).active {
+      padding: 14px 18px 18px;
+      animation: panelFadeIn 0.2s ease;
+    }
+    body.mode-hud .screen:not(#screen-overview) .screen-inner {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-strong);
+      background: rgba(7, 10, 20, 0.85);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.74), 0 0 38px rgba(59, 130, 246, 0.16);
+    }
+    body.mode-classic .screen-inner {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: rgba(4, 6, 13, 0.78);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+
+    .screen-header {
+      height: 58px;
+      padding: 0 22px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(10, 14, 26, 0.8);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    .screen-title { font-size: 15.5px; font-weight: 600; color: var(--white); letter-spacing: 0.01em; }
+    .screen-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+
+    .back-to-map-btn { display: none; }
+    body.mode-hud .back-to-map-btn { display: inline-flex; }
+    .classic-mode-btn { display: inline-flex; }
+    body.mode-hud .classic-mode-btn { display: none; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(8, 12, 23, 0.88);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+    .status-pill.active {
+      border-color: var(--nova-glow);
+      color: var(--white);
+      box-shadow: 0 0 18px rgba(59, 130, 246, 0.34);
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--nova-glow);
+      box-shadow: 0 0 10px var(--nova-glow);
+    }
+    .status-dot.pulse {
+      background: var(--white);
+      box-shadow: 0 0 14px var(--nova-glow), 0 0 6px var(--white);
+      animation: dotBlink 1.1s ease-in-out infinite;
+    }
+    .status-dot.offline { background: #52525b; box-shadow: none; }
+
+    /* ============================================================
+       КНОПКИ, КАРТОЧКИ И ФОРМЫ
+       ============================================================ */
+    .btn {
+      padding: 8px 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: rgba(17, 24, 42, 0.86);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: 0.16s ease;
+    }
+    .btn:hover:not(:disabled) {
+      background: rgba(31, 46, 82, 0.92);
+      border-color: var(--nova-glow);
+      box-shadow: 0 0 16px rgba(59, 130, 246, 0.28);
+    }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn.primary {
+      background: var(--white);
+      color: var(--black);
+      border-color: var(--white);
+      font-weight: 600;
+      box-shadow: 0 0 18px rgba(96, 165, 250, 0.32);
+    }
+    .btn.primary:hover:not(:disabled) {
+      opacity: 0.95;
+      box-shadow: 0 0 26px rgba(96, 165, 250, 0.58);
+    }
+    .btn.nova-accent {
+      background: rgba(59, 130, 246, 0.22);
+      border-color: var(--nova-glow);
+      color: var(--nova-ice);
+    }
+    .btn.nova-accent:hover:not(:disabled) {
+      background: rgba(59, 130, 246, 0.38);
+      color: var(--white);
+    }
+    .btn.bambu { background: var(--bambu); color: #fff; border-color: var(--bambu); font-weight: 600; }
+    .btn.bambu:hover:not(:disabled) { background: var(--bambu-hover); border-color: var(--bambu-hover); box-shadow: 0 0 16px rgba(0, 174, 66, 0.42); }
+    .btn.danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); background: transparent; }
+    .btn.danger:hover:not(:disabled) { background: rgba(248, 113, 113, 0.12); border-color: var(--danger); box-shadow: none; }
+    .btn.sm { padding: 5px 10px; font-size: 12px; }
+    .btn.xs { padding: 3px 8px; font-size: 11px; border-radius: 7px; }
+
+    input, select, textarea {
+      background: rgba(5, 8, 17, 0.92);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      border-radius: var(--radius-sm);
+      padding: 8px 11px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--nova-glow);
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.18);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38);
+    }
+    .card h3 { font-size: 14px; font-weight: 600; margin-bottom: 12px; color: var(--white); }
+
+    /* ============================================================
+       ЭКРАН 0: SUPERNOVA MIND-MAP OVERVIEW (ОСНОВНОЙ ДИЗАЙН)
+       ============================================================ */
+    #screen-overview {
+      position: relative;
+      display: none;
+      flex-direction: column;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+    }
+    #screen-overview.active { display: flex; }
+
+    .mindmap-viewport {
+      position: relative;
+      flex: 1;
+      overflow: auto;
+      width: 100%;
+    }
+
+    .mindmap-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      min-width: 1220px;
+      min-height: 670px;
+      transform-origin: center center;
+      transition: transform 0.18s ease;
+    }
+
+    /* SVG слой стрелок, портов и световых импульсов */
+    #mindmap-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+      overflow: visible;
+    }
+
+    .mm-link-group { transition: opacity 0.2s ease; }
+    #mindmap-svg.has-hover .mm-link-group { opacity: 0.22; }
+    #mindmap-svg.has-hover .mm-link-group.lit { opacity: 1; }
+
+    .conn-glow {
+      fill: none;
+      stroke: rgba(59, 130, 246, 0.3);
+      stroke-width: 5.5;
+      stroke-linecap: round;
+    }
+    .mm-link-group.lit .conn-glow {
+      stroke: rgba(96, 165, 250, 0.6);
+      stroke-width: 7.5;
+    }
+    .conn-line {
+      fill: none;
+      stroke: rgba(219, 234, 254, 0.56);
+      stroke-width: 1.5;
+      stroke-linecap: round;
+    }
+    .mm-link-group.lit .conn-line {
+      stroke: #ffffff;
+      stroke-width: 2;
+    }
+    .conn-line.secondary {
+      stroke: rgba(96, 165, 250, 0.48);
+      stroke-dasharray: 5 5;
+    }
+    .conn-pulse {
+      fill: none;
+      stroke: #ffffff;
+      stroke-width: 2.3;
+      stroke-linecap: round;
+      stroke-dasharray: 12 150;
+      animation: energyFlow 3.2s linear infinite;
+      filter: drop-shadow(0 0 6px #60a5fa);
+    }
+    .conn-pulse.fast {
+      animation-duration: 1.15s;
+      stroke-dasharray: 18 85;
+    }
+    .conn-port-outer {
+      fill: rgba(59, 130, 246, 0.32);
+      stroke: rgba(191, 219, 254, 0.92);
+      stroke-width: 1.25;
+    }
+    .conn-port-inner { fill: #ffffff; }
+
+    .conn-label-bg {
+      fill: rgba(7, 11, 22, 0.92);
+      stroke: rgba(96, 165, 250, 0.38);
+      stroke-width: 1;
+    }
+    .conn-label-text {
+      fill: #bfdbfe;
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      font-family: var(--font);
+    }
+
+    /* Центральное ядро Сверхновой */
+    .core-node {
+      position: absolute;
+      left: 50%;
+      top: 42%;
+      transform: translate(-50%, -50%);
+      width: 270px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      z-index: 6;
+      user-select: none;
+    }
+
+    .supernova-orb-wrap {
+      position: relative;
+      width: 176px;
+      height: 176px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.25s ease;
+    }
+    .supernova-orb-wrap:hover { transform: scale(1.045); }
+
+    .supernova-hud-ticks {
+      position: absolute;
+      inset: -14px;
+      border-radius: 50%;
+      border: 1px solid rgba(59, 130, 246, 0.24);
+      box-shadow: 0 0 54px rgba(59, 130, 246, 0.26), inset 0 0 36px rgba(59, 130, 246, 0.14);
+      pointer-events: none;
+    }
+    .supernova-hud-ticks::before {
+      content: "";
+      position: absolute;
+      inset: 7px;
+      border-radius: 50%;
+      border: 1px dashed rgba(191, 219, 254, 0.38);
+      animation: slowOrbit 30s linear infinite;
+    }
+    .supernova-hud-ticks::after {
+      content: "";
+      position: absolute;
+      inset: 16px;
+      border-radius: 50%;
+      border: 1px dotted rgba(96, 165, 250, 0.36);
+      animation: slowOrbitReverse 22s linear infinite;
+    }
+
+    #supernova-canvas {
+      width: 176px;
+      height: 176px;
+      border-radius: 50%;
+      display: block;
+    }
+
+    .core-caption {
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .core-name {
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.26em;
+      text-transform: uppercase;
+      color: var(--white);
+      text-shadow: 0 0 20px rgba(96, 165, 250, 0.9);
+    }
+    .core-state-badge {
+      font-size: 11px;
+      color: var(--nova-ice);
+      padding: 3px 11px;
+      border-radius: 999px;
+      background: rgba(11, 20, 42, 0.88);
+      border: 1px solid rgba(96, 165, 250, 0.42);
+      box-shadow: 0 0 18px rgba(59, 130, 246, 0.24);
+    }
+    .core-last-reply {
+      margin-top: 4px;
+      max-width: 276px;
+      font-size: 11.5px;
+      line-height: 1.4;
+      color: var(--text-secondary);
+      background: rgba(8, 12, 24, 0.84);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 11px;
+      cursor: pointer;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      transition: border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .core-last-reply:hover {
+      border-color: var(--nova-glow);
+      color: var(--white);
+      box-shadow: 0 0 18px rgba(59, 130, 246, 0.26);
+    }
+
+    /* Карточки-узлы Mind-Map */
+    .mm-node {
+      position: absolute;
+      width: 278px;
+      max-height: 184px;
+      display: flex;
+      flex-direction: column;
+      background: rgba(8, 12, 23, 0.82);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 197, 255, 0.22);
+      border-radius: 14px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      z-index: 5;
+      overflow: hidden;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .mm-node::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.58), rgba(96, 165, 250, 0.82), transparent);
+      opacity: 0.68;
+      pointer-events: none;
+    }
+    .mm-node:hover {
+      border-color: rgba(191, 219, 254, 0.72);
+      box-shadow: 0 16px 46px rgba(0, 0, 0, 0.72), 0 0 28px rgba(59, 130, 246, 0.3);
+    }
+    .mm-node.dragging {
+      z-index: 25;
+      border-color: var(--white);
+      box-shadow: 0 24px 58px rgba(0, 0, 0, 0.84), 0 0 36px rgba(96, 165, 250, 0.55);
+    }
+    .mm-node.wide { width: 374px; max-height: 174px; }
+    .mm-node.compact-top { width: 356px; max-height: 92px; }
+
+    .mm-head {
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(148, 184, 255, 0.13);
+      background: linear-gradient(90deg, rgba(59, 130, 246, 0.15), rgba(255, 255, 255, 0.02));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+    .mm-head:active { cursor: grabbing; }
+    .mm-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .mm-tag-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--white);
+      box-shadow: 0 0 10px var(--nova-glow), 0 0 4px var(--white);
+      flex-shrink: 0;
+    }
+    .mm-title {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--white);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mm-open-btn {
+      border: 1px solid rgba(148, 197, 255, 0.26);
+      background: rgba(14, 21, 39, 0.84);
+      color: var(--nova-ice);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: 0.14s ease;
+      flex-shrink: 0;
+    }
+    .mm-open-btn:hover { background: var(--white); color: var(--black); border-color: var(--white); }
+
+    .mm-body {
+      padding: 9px 12px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .mm-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+      padding: 5px 7px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.032);
+      border: 1px solid rgba(148, 184, 255, 0.09);
+      color: var(--text);
+      font-size: 12px;
+    }
+    .mm-item.clickable { cursor: pointer; transition: 0.14s ease; }
+    .mm-item.clickable:hover { border-color: var(--nova-glow); background: rgba(59, 130, 246, 0.14); }
+    .mm-item-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .mm-progress-bar {
+      height: 5px;
+      width: 100%;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.09);
+      overflow: hidden;
+      margin-top: 2px;
+    }
+    .mm-progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--nova-blue), #ffffff);
+      box-shadow: 0 0 14px var(--nova-glow);
+      border-radius: 999px;
+      transition: width 0.35s ease;
+    }
+
+    .mm-phase-check {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      color: var(--text);
+      cursor: pointer;
+      padding: 3px 5px;
+      border-radius: 6px;
+    }
+    .mm-phase-check:hover { background: rgba(59, 130, 246, 0.12); }
+    .mm-phase-check input { width: 13px; height: 13px; accent-color: var(--nova-glow); cursor: pointer; flex-shrink: 0; }
+    .mm-phase-check span.done { text-decoration: line-through; color: var(--text-muted); }
+
+    .mm-inline-form {
+      display: flex;
+      gap: 5px;
+      margin-top: 2px;
+    }
+    .mm-inline-form input {
+      flex: 1;
+      min-width: 0;
+      padding: 5px 8px;
+      font-size: 11.5px;
+      border-radius: 7px;
+    }
+
+    /* Созвездие узлов Mind-Map без наложений */
+    #node-next      { left: 50%;  top: 2.2%; transform: translateX(-50%); }
+    #node-files     { left: 2.2%; top: 3%; width: 392px; max-height: 196px; }
+    .mm-files-split {
+      display: grid;
+      grid-template-columns: 1fr 142px;
+      gap: 0;
+      padding: 0;
+      min-height: 138px;
+      overflow: hidden;
+    }
+    .mm-files-list {
+      padding: 9px 10px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-right: 1px solid rgba(96, 165, 250, 0.24);
+    }
+    .mm-item.holo-active {
+      border-color: var(--nova-glow);
+      background: rgba(59, 130, 246, 0.2);
+      box-shadow: 0 0 14px rgba(59, 130, 246, 0.25);
+    }
+    .mm-holo-pane {
+      position: relative;
+      width: 142px;
+      height: 144px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 55%, rgba(59, 130, 246, 0.22), rgba(4, 8, 20, 0.92) 72%);
+      overflow: hidden;
+    }
+    #holo-canvas {
+      width: 142px;
+      height: 144px;
+      display: block;
+    }
+    .mm-holo-scanlines {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(96, 165, 250, 0.08) 0px,
+        rgba(96, 165, 250, 0.08) 1px,
+        transparent 1px,
+        transparent 4px
+      );
+    }
+    .mm-holo-base-glow {
+      position: absolute;
+      bottom: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 78px;
+      height: 12px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, rgba(96, 165, 250, 0.65), transparent 72%);
+      pointer-events: none;
+    }
+    .mm-holo-label {
+      position: absolute;
+      bottom: 4px;
+      left: 6px;
+      right: 6px;
+      text-align: center;
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      color: var(--nova-ice);
+      text-shadow: 0 0 8px rgba(59, 130, 246, 0.9);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+    #node-notes     { left: 2.2%; top: 35%; }
+    #node-telemetry { left: 2.2%; top: 67%; }
+    #node-brief     { right: 2.2%; top: 3%; }
+    #node-plan      { right: 2.2%; top: 35%; }
+    #node-parts     { right: 2.2%; top: 67%; }
+    #node-analogs   { left: 50%;  top: 70%; transform: translateX(-50%); }
+
+    .mindmap-controls {
+      position: absolute;
+      right: 16px;
+      bottom: 12px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px;
+      border-radius: 10px;
+      background: rgba(7, 11, 22, 0.88);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .mindmap-controls button {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .mindmap-controls button:hover {
+      color: var(--white);
+      background: rgba(59, 130, 246, 0.2);
+      border-color: var(--border-strong);
+    }
+
+    /* Нижний командный док на карте */
+    .hud-dock {
+      flex-shrink: 0;
+      padding: 8px 18px 14px;
+      background: linear-gradient(180deg, transparent, rgba(3, 5, 11, 0.94) 38%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 22;
+    }
+    .hud-dock-inner {
+      width: 100%;
+      max-width: 780px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(10, 15, 29, 0.92);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-strong);
+      border-radius: 15px;
+      padding: 6px 8px 6px 14px;
+      box-shadow: 0 14px 42px rgba(0, 0, 0, 0.72), 0 0 26px rgba(59, 130, 246, 0.2);
+    }
+    .hud-dock-inner:focus-within {
+      border-color: var(--nova-glow);
+      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.76), 0 0 34px rgba(96, 165, 250, 0.38);
+    }
+    .hud-dock-inner input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 7px 0;
+      font-size: 14px;
+      box-shadow: none !important;
+    }
+
+    .hud-confirm-strip {
+      width: 100%;
+      max-width: 780px;
+      display: none;
+    }
+    .hud-confirm-strip.visible { display: block; }
+
+    /* ============================================================
+       ЭКРАН 1: ЧАТ
+       ============================================================ */
+    .chat-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 24px 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .welcome-screen {
+      width: 100%;
+      max-width: 720px;
+      margin: auto;
+      text-align: center;
+    }
+    .welcome-screen.hidden { display: none; }
+    .welcome-emblem {
+      width: 64px;
+      height: 64px;
+      border-radius: 18px;
+      background: var(--white);
+      color: var(--black);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+      box-shadow: 0 0 42px rgba(96, 165, 250, 0.6), 0 0 16px rgba(255, 255, 255, 0.38);
+    }
+    .welcome-title { font-size: 30px; font-weight: 600; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .welcome-sub { color: var(--text-secondary); font-size: 14px; margin-bottom: 26px; }
+
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .quick-card {
+      text-align: left;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      color: var(--text);
+      cursor: pointer;
+      transition: 0.16s ease;
+    }
+    .quick-card:hover:not(:disabled) {
+      background: var(--surface-2);
+      border-color: var(--nova-glow);
+      box-shadow: 0 0 24px rgba(59, 130, 246, 0.26);
+      transform: translateY(-1px);
+    }
+    .quick-card:disabled { opacity: 0.4; cursor: not-allowed; }
+    .quick-card strong { display: block; font-size: 14px; margin-bottom: 4px; color: var(--white); }
+    .quick-card span { font-size: 12px; color: var(--text-muted); }
+
+    .chat-container {
+      width: 100%;
+      max-width: 820px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .chat-container.hidden { display: none; }
+
+    .msg-row { display: flex; align-items: flex-start; gap: 12px; }
+    .msg-row.user { justify-content: flex-end; }
+    .msg-row.reminder { justify-content: center; }
+
+    .nova-avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      background: var(--white);
+      color: var(--black);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 0 14px rgba(96, 165, 250, 0.5);
+    }
+    .msg-bubble {
+      max-width: 80%;
+      font-size: 14px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+    }
+    .msg-row.user .msg-bubble {
+      background: var(--white);
+      color: var(--black);
+      padding: 11px 15px;
+      border-radius: 16px 16px 4px 16px;
+      font-weight: 500;
+      box-shadow: 0 4px 22px rgba(59, 130, 246, 0.24);
+    }
+    .msg-row.assistant .msg-bubble { color: var(--text); padding: 3px 2px; max-width: 100%; }
+    .msg-row.reminder .msg-bubble {
+      background: var(--surface);
+      border: 1px solid var(--nova-glow);
+      padding: 10px 16px;
+      border-radius: 10px;
+      box-shadow: 0 0 18px rgba(59, 130, 246, 0.26);
+    }
+    .msg-time { margin-top: 5px; font-size: 11px; color: var(--text-muted); }
+    .msg-row.user .msg-time { color: #52525b; text-align: right; }
+
+    .typing-row { display: none; align-items: center; gap: 12px; }
+    .typing-row.visible { display: flex; }
+    .typing-dots {
+      display: inline-flex;
+      gap: 5px;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .typing-dots span {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--nova-glow);
+      box-shadow: 0 0 8px var(--nova-glow);
+      animation: dotBlink 1.1s infinite;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.18s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.36s; }
+
+    .confirm-wrapper {
+      width: 100%;
+      max-width: 820px;
+      margin: 0 auto 10px;
+      padding: 0 24px;
+      display: none;
+    }
+    .confirm-wrapper.visible { display: block; }
+    .confirm-bar {
+      background: rgba(12, 18, 35, 0.95);
+      border: 1px solid var(--nova-glow);
+      border-radius: var(--radius-md);
+      padding: 11px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      box-shadow: 0 0 28px rgba(59, 130, 246, 0.32);
+    }
+    .confirm-text strong { display: block; font-size: 11px; text-transform: uppercase; color: var(--nova-glow); letter-spacing: 0.06em; }
+    .confirm-text span { font-size: 13px; color: var(--white); }
+
+    .composer-shell {
+      width: 100%;
+      max-width: 820px;
+      margin: 0 auto 18px;
+      padding: 0 24px;
+      flex-shrink: 0;
+    }
+    .composer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 6px 8px 6px 14px;
+      transition: 0.16s ease;
+    }
+    .composer:focus-within {
+      border-color: var(--nova-glow);
+      box-shadow: 0 0 24px rgba(59, 130, 246, 0.26);
+    }
+    .composer input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 8px 0;
+      font-size: 14px;
+      box-shadow: none !important;
+    }
+    .composer-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: 0.15s ease;
+    }
+    .composer-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .btn-mic { background: transparent; color: var(--text-secondary); }
+    .btn-mic:hover:not(:disabled) { background: rgba(59, 130, 246, 0.18); color: var(--white); }
+    .btn-mic.recording {
+      background: var(--nova-blue);
+      color: var(--white);
+      box-shadow: 0 0 22px rgba(96, 165, 250, 0.8);
+      animation: micPulse 1.1s infinite;
+    }
+    .btn-send {
+      background: var(--white);
+      color: var(--black);
+      box-shadow: 0 0 14px rgba(96, 165, 250, 0.36);
+    }
+    .btn-send:hover:not(:disabled) { box-shadow: 0 0 24px rgba(96, 165, 250, 0.68); }
+    .composer-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* ============================================================
+       ЭКРАН 2: ПРОЕКТЫ
+       ============================================================ */
+    .projects-layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 330px 1fr;
+      overflow: hidden;
+    }
+    .projects-sidebar {
+      border-right: 1px solid var(--border);
+      background: rgba(9, 13, 24, 0.72);
+      padding: 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .project-item {
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(5, 8, 17, 0.84);
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+    .project-item:hover { border-color: var(--nova-glow); }
+    .project-item.active {
+      border-color: var(--white);
+      background: rgba(24, 38, 70, 0.68);
+      box-shadow: 0 0 18px rgba(59, 130, 246, 0.28);
+    }
+    .project-item-title { font-size: 14px; font-weight: 600; color: var(--white); }
+    .project-item-meta { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+    .project-detail {
+      padding: 22px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .phase-row, .bom-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+    .phase-left { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+    .phase-left input { accent-color: var(--nova-glow); }
+    .phase-done { text-decoration: line-through; color: var(--text-muted); }
+
+    .badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      color: var(--nova-ice);
+      background: rgba(59, 130, 246, 0.14);
+      white-space: nowrap;
+    }
+    .badge.ok { border-color: rgba(74, 222, 128, 0.48); color: var(--ok); background: rgba(74, 222, 128, 0.1); }
+    .badge.miss { border-color: rgba(248, 113, 113, 0.48); color: var(--danger); background: rgba(248, 113, 113, 0.1); }
+
+    /* ============================================================
+       ЭКРАН 3: ИНВЕНТАРЬ
+       ============================================================ */
+    .inv-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--text-muted); font-weight: 500; }
+
+    /* ============================================================
+       ЭКРАН 4: 3D И АНАЛОГИ
+       ============================================================ */
+    .cad-layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 410px;
+      overflow: hidden;
+    }
+    .viewer-pane {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--border);
+      position: relative;
+      background: #050814;
+      overflow: hidden;
+    }
+    .viewer-toolbar {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(9, 13, 25, 0.92);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .viewer-status { font-size: 12px; color: var(--nova-ice); }
+    #three-canvas-wrap { flex: 1; width: 100%; height: 100%; min-height: 280px; position: relative; }
+    .viewer-hint {
+      position: absolute;
+      bottom: 12px;
+      left: 14px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      background: rgba(4, 7, 16, 0.86);
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      pointer-events: none;
+    }
+
+    .cad-side {
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      background: rgba(9, 13, 24, 0.74);
+    }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { font-size: 11px; color: var(--text-muted); }
+
+    .model-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: rgba(5, 8, 17, 0.86);
+      margin-bottom: 8px;
+      transition: 0.14s ease;
+    }
+    .model-row:hover { border-color: var(--nova-glow); }
+    .model-row.active { border-color: var(--white); box-shadow: 0 0 16px rgba(59, 130, 246, 0.28); }
+    .model-info { min-width: 0; flex: 1; cursor: pointer; }
+    .model-name { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .model-meta { font-size: 11px; color: var(--text-muted); }
+    .model-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+    .store-links { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .store-chip {
+      text-decoration: none;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-size: 12px;
+      background: rgba(5, 8, 17, 0.86);
+      transition: 0.15s ease;
+    }
+    .store-chip:hover { border-color: var(--nova-glow); background: rgba(59, 130, 246, 0.18); color: var(--white); }
+
+    .offer-card {
+      padding: 10px 11px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: rgba(5, 8, 17, 0.9);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 8px;
+      text-decoration: none;
+      color: var(--text);
+      transition: 0.15s ease;
+    }
+    .offer-card:hover { border-color: var(--white); background: var(--surface-2); box-shadow: 0 0 18px rgba(59, 130, 246, 0.24); }
+    .offer-card.best { border-color: var(--ok); }
+    .offer-card.fast { border-color: var(--nova-glow); }
+    .offer-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; }
+    .offer-title { font-size: 13px; font-weight: 500; line-height: 1.35; }
+    .offer-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-secondary); }
+    .offer-price { font-size: 14px; font-weight: 600; color: var(--white); }
+    .offer-warn { font-size: 11px; color: var(--warn); margin-top: 8px; line-height: 1.4; }
+
+    /* ============================================================
+       ВЫДВИЖНАЯ ПАНЕЛЬ (ЗАМЕТКИ / НАПОМИНАНИЯ / СТАТУС)
+       ============================================================ */
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 400px;
+      max-width: 92vw;
+      height: 100vh;
+      background: rgba(8, 12, 23, 0.95);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border-left: 1px solid var(--border-strong);
+      transform: translateX(100%);
+      visibility: hidden;
+      transition: transform 0.22s ease, visibility 0.22s ease;
+      z-index: 65;
+      display: flex;
+      flex-direction: column;
+      box-shadow: -16px 0 54px rgba(0, 0, 0, 0.75), 0 0 38px rgba(59, 130, 246, 0.18);
+    }
+    .drawer.open { transform: translateX(0); visibility: visible; }
+    .drawer-head {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* ============================================================
+       TOASTS
+       ============================================================ */
+    .toast-bar {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      z-index: 110;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      background: rgba(11, 17, 32, 0.96);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.68), 0 0 18px rgba(59, 130, 246, 0.24);
+      pointer-events: auto;
+    }
+    .toast.error { border-color: var(--danger); color: #fecaca; }
+    .toast.ok { border-color: var(--ok); }
+
+    @keyframes dotBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+    @keyframes sparkPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.84) rotate(18deg); } }
+    @keyframes slowOrbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+    @keyframes slowOrbitReverse { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+    @keyframes energyFlow { from { stroke-dashoffset: 162; } to { stroke-dashoffset: 0; } }
+    @keyframes panelFadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes micPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(96, 165, 250, 0.65); }
+      50% { box-shadow: 0 0 0 9px rgba(96, 165, 250, 0.05); }
+    }
+
+    @media (max-width: 1120px) {
+      .hud-crumb { display: none; }
+      .hud-tabs { overflow-x: auto; max-width: 52vw; }
+    }
+    @media (max-width: 980px) {
+      .cad-layout { grid-template-columns: 1fr; grid-template-rows: 48vh 1fr; }
+      .projects-layout { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body class="mode-hud">
+  <!-- КОСМИЧЕСКОЕ ЗВЁЗДНОЕ НЕБО И СОТОВАЯ HUD-СЕТКА -->
+  <canvas id="starfield-canvas" aria-hidden="true"></canvas>
+  <div class="cosmic-hex-overlay" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- ==========================================
+         ВЕРХНЯЯ ПАНЕЛЬ HUD (ОСНОВНОЙ ДИЗАЙН)
+         ========================================== -->
+    <header class="hud-topbar">
+      <div class="hud-brand">
+        <button class="hud-logo" id="hudLogo" title="Nova — Орбитальная карта" onclick="switchScreen('overview')">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 1.8C12.9 7.8 16.2 11.1 22.2 12C16.2 12.9 12.9 16.2 12 22.2C11.1 16.2 7.8 12.9 1.8 12C7.8 11.1 11.1 7.8 12 1.8Z" />
+          </svg>
+        </button>
+        <div class="hud-crumb">
+          <strong id="hudAssistantName">NOVA</strong>
+          <span>/</span>
+          <select id="hudProjectSelect" class="hud-project-select" onchange="onHudProjectChange(this.value)" title="Активный проект на схеме">
+            <option value="">Загрузка проектов...</option>
+          </select>
+        </div>
+      </div>
+
+      <nav class="hud-tabs" aria-label="Навигация HUD">
+        <button class="hud-tab active" data-screen="overview" onclick="switchScreen('overview')">
+          <span class="tab-dot"></span>Обзор
+        </button>
+        <button class="hud-tab" data-screen="chat" onclick="switchScreen('chat')">Чат</button>
+        <button class="hud-tab" data-screen="projects" onclick="switchScreen('projects')">Проекты</button>
+        <button class="hud-tab" data-screen="cad" onclick="switchScreen('cad')">3D / CAD</button>
+        <button class="hud-tab" data-screen="inventory" onclick="switchScreen('inventory')">Инвентарь</button>
+      </nav>
+
+      <div class="hud-right">
+        <div class="status-pill" id="hudStatusPill">
+          <span class="status-dot" id="hudStatusDot"></span>
+          <span id="hudStatusText">Подключение...</span>
+        </div>
+
+        <button class="hud-mini-btn" title="Заметки" onclick="openDrawer('notes')">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        </button>
+        <button class="hud-mini-btn" title="Напоминания" onclick="openDrawer('reminders')">
+          <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </button>
+        <button class="hud-mini-btn" title="Статус системы" onclick="openDrawer('status')">
+          <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </button>
+        <button class="hud-mini-btn" id="hudTtsBtn" title="Озвучка: вкл" onclick="toggleTtsQuick()">
+          <svg id="hudTtsOn" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="hudTtsOff" viewBox="0 0 24 24" style="display:none;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+        <button class="hud-mini-btn" id="hudSettingsBtn" title="Настройки голоса" onclick="toggleSettings(event)">
+          <svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        </button>
+
+        <button class="mode-switch-pill" onclick="toggleUiMode()" title="Переключить на классический дизайн (Alt+M)">
+          ▤ Классика
+        </button>
+      </div>
+    </header>
+
+    <!-- ==========================================
+         ЛЕВАЯ НАВИГАЦИЯ (КЛАССИЧЕСКИЙ ДИЗАЙН)
+         ========================================== -->
+    <aside class="sidebar" aria-label="Навигация Nova">
+      <button class="logo-btn" id="railLogo" data-tooltip="Nova — Чат" onclick="switchScreen('chat')">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 2C12.9 7.8 16.2 11.1 22 12C16.2 12.9 12.9 16.2 12 22C11.1 16.2 7.8 12.9 2 12C7.8 11.1 11.1 7.8 12 2Z" />
+        </svg>
+      </button>
+
+      <div class="rail-group">
+        <button class="icon-btn highlight-blue" data-tooltip="✦ Режим Mind-Map (Alt+M)" onclick="setUiMode('hud')">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="6" r="2"/><circle cx="20" cy="6" r="2"/><circle cx="4" cy="18" r="2"/><circle cx="20" cy="18" r="2"/><line x1="9.6" y1="10.2" x2="5.7" y2="7.2"/><line x1="14.4" y1="10.2" x2="18.3" y2="7.2"/><line x1="9.6" y1="13.8" x2="5.7" y2="16.8"/><line x1="14.4" y1="13.8" x2="18.3" y2="16.8"/></svg>
+        </button>
+      </div>
+
+      <div class="rail-divider"></div>
+
+      <div class="rail-group">
+        <button class="icon-btn" data-screen="chat" data-tooltip="Чат" onclick="switchScreen('chat')">
+          <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <button class="icon-btn" data-screen="projects" data-tooltip="Проекты" onclick="switchScreen('projects')">
+          <svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+        </button>
+        <button class="icon-btn" data-screen="inventory" data-tooltip="Инвентарь" onclick="switchScreen('inventory')">
+          <svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+        </button>
+        <button class="icon-btn" data-screen="cad" data-tooltip="3D и аналоги" onclick="switchScreen('cad')">
+          <svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/></svg>
+        </button>
+      </div>
+
+      <div class="rail-divider"></div>
+
+      <div class="rail-group">
+        <button class="icon-btn" data-tooltip="Заметки" onclick="openDrawer('notes')">
+          <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        </button>
+        <button class="icon-btn" data-tooltip="Напоминания" onclick="openDrawer('reminders')">
+          <svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        </button>
+        <button class="icon-btn" data-tooltip="Статус системы" onclick="openDrawer('status')">
+          <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </button>
+      </div>
+
+      <div class="rail-bottom">
+        <button class="icon-btn" id="ttsQuickBtn" data-tooltip="Озвучка: вкл" onclick="toggleTtsQuick()">
+          <svg id="ttsIconOn" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <svg id="ttsIconOff" viewBox="0 0 24 24" style="display:none;"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" data-tooltip="Настройки голоса" onclick="toggleSettings(event)">
+          <svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ==========================================
+         ОСНОВНАЯ РАБОЧАЯ ОБЛАСТЬ
+         ========================================== -->
+    <main class="workspace">
+      <!-- 0. SUPERNOVA MIND-MAP OVERVIEW -->
+      <section id="screen-overview" class="screen active">
+        <div class="mindmap-viewport" id="mindmapViewport">
+          <div class="mindmap-stage" id="mindmapStage">
+            <!-- SVG слой стрелок, портов и энергетических импульсов -->
+            <svg id="mindmap-svg" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <marker id="arrowHead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                  <path d="M 0 1.2 L 9 5 L 0 8.8 L 2.2 5 Z" fill="#ffffff" />
+                </marker>
+                <marker id="arrowHeadBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.2 L 9 5 L 0 8.8 L 2.2 5 Z" fill="#60a5fa" />
+                </marker>
+              </defs>
+              <g id="mindmap-links-layer"></g>
+            </svg>
+
+            <!-- УЗЕЛ 0 (ВЕРХНИЙ ЦЕНТР): ФОКУС / СЛЕДУЮЩИЙ ШАГ -->
+            <article class="mm-node compact-top" id="node-next" data-node="node-next">
+              <div class="mm-head">
+                <div class="mm-title-wrap"><span class="mm-tag-dot"></span><span class="mm-title">Следующий шаг</span></div>
+                <button class="mm-open-btn" onclick="switchScreen('projects')">Этапы ↗</button>
+              </div>
+              <div class="mm-body" id="mm-next-body">
+                <div style="color:var(--text-muted);">Загрузка фокуса...</div>
+              </div>
+            </article>
+
+            <!-- ЦЕНТРАЛЬНОЕ ЯДРО СВЕРХНОВОЙ -->
+            <div class="core-node" id="node-core" data-node="node-core">
+              <div class="supernova-orb-wrap" onclick="startVoice()" title="Нажми для голосового ввода">
+                <div class="supernova-hud-ticks"></div>
+                <canvas id="supernova-canvas" width="352" height="352"></canvas>
+              </div>
+              <div class="core-caption">
+                <div class="core-name" id="coreTitle">NOVA</div>
+                <div class="core-state-badge" id="coreStateBadge">Готов к работе</div>
+                <div class="core-last-reply" id="coreLastReply" onclick="switchScreen('chat')" title="Открыть полный чат">
+                  Нажми на ядро для голоса или напиши команду ниже
+                </div>
+              </div>
+            </div>
+
+            <!-- УЗЕЛ 1: ФАЙЛЫ И 3D МОДЕЛИ + ГОЛОГРАММА -->
+            <article class="mm-node" id="node-files" data-node="node-files">
+              <div class="mm-head">
+                <div class="mm-title-wrap"><span class="mm-tag-dot"></span><span class="mm-title">Файлы и 3D</span></div>
+                <button class="mm-open-btn" onclick="switchScreen('cad')">CAD ↗</button>
+              </div>
+              <div class="mm-body mm-files-split">
+                <div class="mm-files-list" id="mm-files-body">
+                  <div style="color:var(--text-muted);">Загрузка моделей...</div>
+                </div>
+                <div class="mm-holo-pane" id="mm-holo-pane" title="Голограмма выбранной 3D-модели">
+                  <canvas id="holo-canvas"></canvas>
+                  <div class="mm-holo-base-glow"></div>
+                  <div class="mm-holo-scanlines"></div>
+                  <div class="mm-holo-label" id="mm-holo-label">HOLO 3D</div>
+                </div>
+              </div>
+            </article>
+
+            <!-- УЗЕЛ 2: ИДЕИ И ЗАМЕТКИ -->
+            <article class="mm-node" id="node-notes" data-node="node-notes">
+              <div class="mm-head">
+                <div class="mm-title-wrap"><span class="mm-tag-dot"></span><span class="mm-title">Идеи и заметки</span></div>
+                <button class="mm-open-btn" onclick="openDrawer('notes')">Все ↗</button>
+              </div>
+              <div class="mm-body" id="mm-notes-body">
+                <div style="color:var(--text-muted);">Загрузка заметок...</div>
+              </div>
+            </article>
+
+            <!-- УЗЕЛ 3: ЗАДАЧИ И ТЕЛЕМЕТРИЯ -->
+            <article class="mm-node" id="node-telemetry" data-node="node-telemetry">
+              <div class="mm-head">
+                <div class="mm-title-wrap"><span class="mm-tag-dot"></span><span class="mm-title">Задачи и система</span></div>
+                <button class="mm-open-btn" onclick="openDrawer('status')">ПК ↗</button>
+              </div>
+              <div class="mm-body" id="mm-telemetry-body">
+                <div style="color:var(--text-muted);">Загрузка...</div>
+              </div>
+            </article>
+
+            <!-- УЗЕЛ 4: БРИФ ПРОЕКТА -->
+            <article class="mm-node" id="node-brief" data-node="node-brief">
+              <div class="mm-head">
+                <div class="mm-title-wrap"><span class="mm-tag-dot"></span><span class="mm-title">Бриф проекта</span></div>
+                <button class="mm-open-btn" onclick="switchScreen('projects')">Проекты ↗</button>
+              </div>
+              <div class="mm-body" id="mm-brief-body">
+                <div style="color:var(--text-muted);">Выбери или создай проект</div>
+              </div>
+            </article>
+
+            <!-- УЗЕЛ 5: ПЛАН И ЭТАПЫ -->
+            <article class="mm-node" id="node-plan" data-node="node-plan">
+              <div class="mm-head">
+                <div class="mm-title-wrap"><span class="mm-tag-dot"></span><span class="mm-title">План и этапы</span></div>
+                <button class="mm-open-btn" onclick="switchScreen('projects')">План ↗</button>
+              </div>
+              <div class="mm-body" id="mm-plan-body">
+                <div style="color:var(--text-muted);">Этапы появятся здесь</div>
+              </div>
+            </article>
+
+            <!-- УЗЕЛ 6: ДЕТАЛИ (BOM) И ИНВЕНТАРЬ -->
+            <article class="mm-node" id="node-parts" data-node="node-parts">
+              <div class="mm-head">
+                <div class="mm-title-wrap"><span class="mm-tag-dot"></span><span class="mm-title">Детали (BOM)</span></div>
+                <button class="mm-open-btn" onclick="switchScreen('inventory')">Склад ↗</button>
+              </div>
+              <div class="mm-body" id="mm-parts-body">
+                <div style="color:var(--text-muted);">Сверка BOM...</div>
+              </div>
+            </article>
+
+            <!-- УЗЕЛ 7 (НИЖНИЙ ЦЕНТР): АНАЛОГИ И РЫНОК -->
+            <article class="mm-node wide" id="node-analogs" data-node="node-analogs">
+              <div class="mm-head">
+                <div class="mm-title-wrap"><span class="mm-tag-dot"></span><span class="mm-title">Аналоги и рынок</span></div>
+                <button class="mm-open-btn" onclick="openAnalogsFromMap()">Сравнение ↗</button>
+              </div>
+              <div class="mm-body" id="mm-analogs-body"></div>
+            </article>
+          </div>
+
+          <div class="mindmap-controls">
+            <button onclick="zoomMindMap(-0.08)" title="Уменьшить">−</button>
+            <button id="zoomLabel" onclick="resetMindMapZoom()" title="Сбросить масштаб">100%</button>
+            <button onclick="zoomMindMap(0.08)" title="Увеличить">+</button>
+            <button onclick="resetMindMapLayout()" title="Вернуть карточки на исходные позиции">Сброс схемы</button>
+          </div>
+        </div>
+
+        <!-- НИЖНИЙ КОМАНДНЫЙ ДОК -->
+        <div class="hud-dock">
+          <div class="hud-confirm-strip" id="hudConfirmStrip">
+            <div class="confirm-bar">
+              <div class="confirm-text">
+                <strong>Требуется подтверждение</strong>
+                <span id="hudConfirmDesc"></span>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button class="btn primary sm" id="hudAllowBtn" onclick="sendConfirm(true)">Разрешить</button>
+                <button class="btn sm" id="hudDenyBtn" onclick="sendConfirm(false)">Отмена</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-dock-inner">
+            <input id="hudChatInput" type="text" placeholder="Напиши команду Nova прямо с орбитальной карты..." autocomplete="off" />
+            <button class="composer-btn btn-mic" id="hudMicBtn" title="Голосовой ввод" onclick="startVoice()">
+              <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+            </button>
+            <button class="composer-btn btn-send" id="hudSendBtn" title="Отправить" onclick="sendText('hud')">
+              <svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 1. ЧАТ -->
+      <section id="screen-chat" class="screen">
+        <div class="screen-inner">
+          <header class="screen-header">
+            <div>
+              <div class="screen-title" id="assistantName">Nova</div>
+              <div class="screen-sub">Локальный инженерный ассистент</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px;">
+              <div class="status-pill" id="statusPill">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="statusText">Подключение...</span>
+              </div>
+              <button class="btn sm nova-accent classic-mode-btn" onclick="setUiMode('hud')">✦ Mind-Map</button>
+              <button class="btn sm back-to-map-btn" onclick="switchScreen('overview')">← На карту</button>
+              <button class="btn sm" id="newChatBtn" onclick="resetChat()">Новый чат</button>
+            </div>
+          </header>
+
+          <div class="chat-scroll" id="chatScroll">
+            <div class="welcome-screen" id="welcomeScreen">
+              <div class="welcome-emblem">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M12 1.5C13 7.8 16.2 11 22.5 12C16.2 13 13 16.2 12 22.5C11 16.2 7.8 13 1.5 12C7.8 11 11 7.8 12 1.5Z"/>
+                </svg>
+              </div>
+              <h1 class="welcome-title" id="welcomeTitle">Добро пожаловать</h1>
+              <p class="welcome-sub">Над каким проектом поработаем сегодня?</p>
+              <div class="quick-grid">
+                <button class="quick-card quick-trigger" onclick="switchScreen('projects')">
+                  <strong>Проекты и BOM</strong>
+                  <span>Этапы, список деталей и сверка с запасами</span>
+                </button>
+                <button class="quick-card quick-trigger" onclick="switchScreen('cad')">
+                  <strong>3D и аналоги</strong>
+                  <span>Просмотр Three.js, Bambu Studio и магазины</span>
+                </button>
+                <button class="quick-card quick-trigger" onclick="switchScreen('inventory')">
+                  <strong>Инвентарь</strong>
+                  <span>Все комплектующие и инструменты дома</span>
+                </button>
+                <button class="quick-card quick-trigger" onclick="sendQuick('Какой статус системы?')">
+                  <strong>Статус системы</strong>
+                  <span>Заряд, ОЗУ и свободное место</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="chat-container hidden" id="chatContainer">
+              <div id="messagesList" style="display:flex; flex-direction:column; gap:16px;"></div>
+              <div class="typing-row" id="typingRow">
+                <div class="nova-avatar">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 2C12.9 7.8 16.2 11.1 22 12C16.2 12.9 12.9 16.2 12 22C11.1 16.2 7.8 12.9 2 12C7.8 11.1 11.1 7.8 12 2Z"/>
+                  </svg>
+                </div>
+                <div class="typing-dots"><span></span><span></span><span></span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="confirm-wrapper" id="confirmWrapper">
+            <div class="confirm-bar">
+              <div class="confirm-text">
+                <strong>Требуется подтверждение</strong>
+                <span id="confirmDesc"></span>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button class="btn primary sm" id="allowBtn" onclick="sendConfirm(true)">Разрешить</button>
+                <button class="btn sm" id="denyBtn" onclick="sendConfirm(false)">Отмена</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="composer-shell">
+            <div class="composer">
+              <input id="chatInput" type="text" placeholder="Напиши задачу для Nova..." autocomplete="off" />
+              <button class="composer-btn btn-mic" id="micBtn" title="Голосовой ввод" onclick="startVoice()">
+                <svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+              </button>
+              <button class="composer-btn btn-send" id="sendBtn" title="Отправить" onclick="sendText('chat')">
+                <svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. ПРОЕКТЫ -->
+      <section id="screen-projects" class="screen">
+        <div class="screen-inner">
+          <header class="screen-header">
+            <div>
+              <div class="screen-title">Проекты</div>
+              <div class="screen-sub">Этапы, список деталей (BOM) и автоматическая сверка с инвентарём</div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn sm back-to-map-btn" onclick="switchScreen('overview')">← На карту</button>
+              <button class="btn sm" onclick="loadProjects()">Обновить</button>
+            </div>
+          </header>
+
+          <div class="projects-layout">
+            <aside class="projects-sidebar">
+              <div class="card" style="padding:12px;">
+                <h3 style="margin-bottom:8px;">Новый проект</h3>
+                <div style="display:flex; flex-direction:column; gap:7px;">
+                  <input id="proj-new-name" type="text" placeholder="Название проекта" />
+                  <input id="proj-new-brief" type="text" placeholder="Краткое описание" />
+                  <input id="proj-new-phases" type="text" placeholder="Этапы через запятую" />
+                  <input id="proj-new-parts" type="text" placeholder="Детали (напр. ESP32 x1, кнопка x2)" />
+                  <button class="btn primary sm" onclick="uiCreateProject()">Создать проект</button>
+                </div>
+              </div>
+              <div id="projects-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+            </aside>
+
+            <div class="project-detail" id="project-detail">
+              <div class="card">
+                <h3>Выбери проект слева</h3>
+                <p style="color:var(--text-muted); font-size:13px;">Здесь отображаются этапы и спецификация деталей с проверкой по инвентарю.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. ИНВЕНТАРЬ -->
+      <section id="screen-inventory" class="screen">
+        <div class="screen-inner">
+          <header class="screen-header">
+            <div>
+              <div class="screen-title">Инвентарь</div>
+              <div class="screen-sub">Комплектующие, инструменты и места хранения</div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn sm back-to-map-btn" onclick="switchScreen('overview')">← На карту</button>
+              <button class="btn sm" onclick="loadInventory()">Обновить</button>
+            </div>
+          </header>
+
+          <div class="inv-body">
+            <div class="card">
+              <div class="toolbar">
+                <input id="inv-search" type="text" placeholder="Поиск по названию или месту..." oninput="renderInventory()" style="flex:1; min-width:190px;" />
+                <input id="inv-new-name" type="text" placeholder="Новая деталь" />
+                <input id="inv-new-qty" type="number" value="1" min="1" style="width:76px;" />
+                <input id="inv-new-loc" type="text" placeholder="Где лежит" />
+                <input id="inv-new-notes" type="text" placeholder="Заметка" />
+                <button class="btn primary" onclick="uiAddInventory()">+ Добавить</button>
+              </div>
+            </div>
+
+            <div class="card" style="padding:0; overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Деталь</th>
+                    <th style="width:150px;">Кол-во</th>
+                    <th>Место</th>
+                    <th>Заметки</th>
+                    <th style="width:80px;"></th>
+                  </tr>
+                </thead>
+                <tbody id="inv-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. 3D И АНАЛОГИ -->
+      <section id="screen-cad" class="screen">
+        <div class="screen-inner">
+          <header class="screen-header">
+            <div>
+              <div class="screen-title">3D и аналоги</div>
+              <div class="screen-sub">Просмотр в Three.js, параметрическая генерация, запуск Bambu Studio и подбор аналогов</div>
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn sm back-to-map-btn" onclick="switchScreen('overview')">← На карту</button>
+              <button class="btn sm" onclick="openActiveFolder()">Папка моделей</button>
+              <button class="btn sm" onclick="loadModels()">Обновить</button>
+            </div>
+          </header>
+
+          <div class="cad-layout">
+            <div class="viewer-pane">
+              <div class="viewer-toolbar">
+                <div class="viewer-status" id="viewer-status">Модель не выбрана — собери или выбери справа</div>
+                <div style="display:flex; gap:7px; flex-wrap:wrap;">
+                  <button class="btn sm" onclick="viewerToggleWireframe()">Каркас</button>
+                  <button class="btn sm" onclick="viewerResetCamera()">Сброс вида</button>
+                  <button id="btn-open-bambu-current" class="btn bambu sm" onclick="openCurrentInBambu()" disabled>
+                    Открыть в Bambu Studio
+                  </button>
+                </div>
+              </div>
+              <div id="three-canvas-wrap"></div>
+              <div class="viewer-hint" id="viewer-hint">ЛКМ — вращение • ПКМ — перемещение • Колесо — масштаб</div>
+            </div>
+
+            <div class="cad-side">
+              <div class="card">
+                <h3>Создать / обновить 3D-модель</h3>
+                <div class="form-grid">
+                  <div class="field full">
+                    <label>Название файла</label>
+                    <input id="cad-name" type="text" value="esp32_case" oninput="onCadParamChange()" />
+                  </div>
+                  <div class="field">
+                    <label>Форма</label>
+                    <select id="cad-shape" onchange="onCadParamChange()">
+                      <option value="enclosure">Полый корпус</option>
+                      <option value="box">Сплошной блок</option>
+                      <option value="cylinder">Цилиндр</option>
+                      <option value="tube">Кольцо / труба</option>
+                      <option value="bracket">Кронштейн (Г)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>Проект</label>
+                    <select id="cad-project">
+                      <option value="_general">Общая папка (_general)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>Ширина / Ø X (мм)</label>
+                    <input id="cad-w" type="number" value="60" min="5" max="500" oninput="onCadParamChange()" />
+                  </div>
+                  <div class="field">
+                    <label>Глубина Y (мм)</label>
+                    <input id="cad-d" type="number" value="40" min="5" max="500" oninput="onCadParamChange()" />
+                  </div>
+                  <div class="field">
+                    <label>Высота Z (мм)</label>
+                    <input id="cad-h" type="number" value="25" min="3" max="500" oninput="onCadParamChange()" />
+                  </div>
+                  <div class="field">
+                    <label>Стенка (мм)</label>
+                    <input id="cad-wall" type="number" value="2.5" step="0.5" min="0.8" max="50" oninput="onCadParamChange()" />
+                  </div>
+                </div>
+                <button class="btn primary" style="width:100%; margin-top:11px;" onclick="downloadCurrentModel()">
+                  Скачать 3D модель
+                </button>
+              </div>
+
+              <div class="card">
+                <h3>Сохранённые модели</h3>
+                <div id="models-list"><div style="color:var(--text-muted); font-size:12px;">Загрузка...</div></div>
+              </div>
+
+              <div class="card" id="analogs-card">
+                <h3>Поиск готовых аналогов</h3>
+                <div class="form-grid">
+                  <div class="field full">
+                    <label>Деталь</label>
+                    <input id="analog-part" type="text" placeholder="Например: корпус для ESP32" />
+                  </div>
+                  <div class="field full">
+                    <label>Параметры (размеры, IP, вольтаж)</label>
+                    <input id="analog-specs" type="text" placeholder="Например: 80x50x30 мм IP65" />
+                  </div>
+                </div>
+                <div style="display:flex; gap:8px; margin-top:10px;">
+                  <button id="analog-search-btn" class="btn primary" style="flex:1;" onclick="searchAnalogsLive()">
+                    Сравнить цены и доставку
+                  </button>
+                  <button class="btn" onclick="findAnalogs()" title="Быстрые ссылки без парсинга">
+                    Ссылки
+                  </button>
+                </div>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:10px;">
+                  <span style="font-size:11px; color:var(--text-muted);">Сортировка:</span>
+                  <select id="analog-sort" onchange="renderAnalogsFromCache()" style="padding:4px 8px; font-size:12px;">
+                    <option value="price">По цене</option>
+                    <option value="delivery">По доставке</option>
+                  </select>
+                </div>
+                <div id="analog-results"></div>
+                <div id="analog-links" class="store-links"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- НАСТРОЙКИ ГОЛОСА -->
+  <div class="settings-popover" id="settingsPopover">
+    <div class="popover-title">Параметры голоса</div>
+    <div class="setting-toggle">
+      <span>Озвучка ответов</span>
+      <input type="checkbox" id="ttsToggle" onchange="updateSettings()" />
+    </div>
+    <div class="setting-row">
+      <label for="sttSelect">Распознавание речи</label>
+      <select id="sttSelect" onchange="updateSettings()">
+        <option value="auto">Автоматически</option>
+        <option value="google">Онлайн (Google)</option>
+        <option value="windows">Встроенное (Windows)</option>
+      </select>
+    </div>
+    <div class="setting-row">
+      <label for="micSeconds">Длительность записи</label>
+      <select id="micSeconds" onchange="updateSettings()">
+        <option value="5">5 секунд</option>
+        <option value="7">7 секунд</option>
+        <option value="10">10 секунд</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- ВЫДВИЖНАЯ ПАНЕЛЬ (ЗАМЕТКИ / НАПОМИНАНИЯ / СТАТУС) -->
+  <aside id="side-drawer" class="drawer" inert>
+    <div class="drawer-head">
+      <strong id="drawer-title">Панель</strong>
+      <button class="btn sm" onclick="closeDrawer()">Закрыть</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <div id="toast-bar" class="toast-bar"></div>
+
+  <!-- THREE.JS ВЬЮВЕР + ЖИВОЙ ПРЕДПРОСМОТР + ГОЛОГРАММА MIND-MAP -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+    import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+    import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+
+    const container = document.getElementById('three-canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x050814);
+
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
+    camera.position.set(110, 90, 110);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+
+    scene.add(new THREE.AmbientLight(0xdbeafe, 0.58));
+    const dir1 = new THREE.DirectionalLight(0xffffff, 1.0);
+    dir1.position.set(120, 200, 100);
+    scene.add(dir1);
+
+    const dir2 = new THREE.DirectionalLight(0x3b82f6, 0.72);
+    dir2.position.set(-120, -60, -110);
+    scene.add(dir2);
+
+    scene.add(new THREE.GridHelper(260, 26, 0x3b82f6, 0x16223e));
+    scene.add(new THREE.AxesHelper(35));
+
+    let currentObject = null;
+    let wireframeMode = false;
+    let lastPreviewShape = null;
+
+    const stlLoader = new STLLoader();
+    const objLoader = new OBJLoader();
+    const stlExporter = new STLExporter();
+
+    function makeStandardMat() {
+      return new THREE.MeshStandardMaterial({
+        color: 0xecf3ff,
+        metalness: 0.22,
+        roughness: 0.36,
+        wireframe: wireframeMode,
+      });
+    }
+
+    function buildParametricGroup({ shape, width, depth, height, wall }, mat) {
+      const w = Math.max(5, Math.min(500, Number(width) || 60));
+      const d = Math.max(5, Math.min(500, Number(depth) || 40));
+      const h = Math.max(3, Math.min(500, Number(height) || 25));
+      const wt = Math.max(0.8, Math.min(Math.min(w, d, h) / 3, Number(wall) || 2.5));
+
+      const group = new THREE.Group();
+      const s = (shape || 'enclosure').toLowerCase();
+
+      if (s === 'cylinder') {
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, h, 48), mat);
+        mesh.position.y = h / 2;
+        group.add(mesh);
+      } else if (s === 'tube') {
+        const rMax = w / 2;
+        const rMin = Math.max(1, rMax - wt);
+        const outer = new THREE.Shape();
+        outer.absarc(0, 0, rMax, 0, Math.PI * 2, false);
+        const hole = new THREE.Path();
+        hole.absarc(0, 0, rMin, 0, Math.PI * 2, true);
+        outer.holes.push(hole);
+        const geom = new THREE.ExtrudeGeometry(outer, { depth: h, bevelEnabled: false, curveSegments: 48 });
+        geom.rotateX(-Math.PI / 2);
+        const mesh = new THREE.Mesh(geom, mat);
+        group.add(mesh);
+      } else if (s === 'enclosure') {
+        const bottom = new THREE.Mesh(new THREE.BoxGeometry(w, wt, d), mat);
+        bottom.position.set(0, wt / 2, 0);
+
+        const front = new THREE.Mesh(new THREE.BoxGeometry(w, h, wt), mat);
+        front.position.set(0, h / 2, (d - wt) / 2);
+
+        const back = new THREE.Mesh(new THREE.BoxGeometry(w, h, wt), mat);
+        back.position.set(0, h / 2, -(d - wt) / 2);
+
+        const innerD = Math.max(0.5, d - 2 * wt);
+        const right = new THREE.Mesh(new THREE.BoxGeometry(wt, h, innerD), mat);
+        right.position.set((w - wt) / 2, h / 2, 0);
+
+        const left = new THREE.Mesh(new THREE.BoxGeometry(wt, h, innerD), mat);
+        left.position.set(-(w - wt) / 2, h / 2, 0);
+
+        group.add(bottom, front, back, right, left);
+      } else if (s === 'bracket') {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(w, wt, d), mat);
+        base.position.set(0, wt / 2, 0);
+        const upright = new THREE.Mesh(new THREE.BoxGeometry(w, h, wt), mat);
+        upright.position.set(0, h / 2, -(d - wt) / 2);
+        group.add(base, upright);
+      } else {
+        const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        box.position.y = h / 2;
+        group.add(box);
+      }
+      return group;
+    }
+
+    function resize() {
+      const w = container.clientWidth || 600;
+      const h = container.clientHeight || 400;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+
+    function updateHintFromObject(obj) {
+      const box = new THREE.Box3().setFromObject(obj);
+      const size = box.getSize(new THREE.Vector3());
+      const hint = document.getElementById('viewer-hint');
+      if (hint) {
+        hint.textContent = `Габариты: ${size.x.toFixed(1)} × ${size.z.toFixed(1)} × ${size.y.toFixed(1)} мм • ЛКМ — вращение • Колесо — масштаб`;
+      }
+      return { box, size };
+    }
+
+    function fitCamera(obj) {
+      const { box, size } = updateHintFromObject(obj);
+      const center = box.getCenter(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 10);
+
+      obj.position.x -= center.x;
+      obj.position.z -= center.z;
+      obj.position.y -= box.min.y;
+
+      const dist = maxDim * 1.9;
+      camera.position.set(dist, dist * 0.85, dist);
+      controls.target.set(0, size.y * 0.4, 0);
+      controls.update();
+    }
+
+    function clearCurrent() {
+      if (!currentObject) return;
+      scene.remove(currentObject);
+      currentObject.traverse?.((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
+          else child.material.dispose();
+        }
+      });
+      currentObject = null;
+    }
+
+    function updateParametricPreview(params, forceFit = false) {
+      const shouldFit = forceFit || !currentObject || lastPreviewShape !== params.shape;
+      lastPreviewShape = params.shape;
+      clearCurrent();
+      const group = buildParametricGroup(params, makeStandardMat());
+      currentObject = group;
+      scene.add(group);
+      if (shouldFit) {
+        fitCamera(group);
+      } else {
+        updateHintFromObject(group);
+      }
+    }
+
+    function exportCurrentSTL(filename = 'model.stl') {
+      if (!currentObject) return false;
+      const safeName = filename.toLowerCase().endsWith('.stl') ? filename : `${filename}.stl`;
+      // Поворачиваем обратно в Z-up (стандарт для слайсеров вроде Bambu Studio)
+      const clone = currentObject.clone(true);
+      clone.rotation.x += Math.PI / 2;
+      clone.updateMatrixWorld(true);
+      const stlBinary = stlExporter.parse(clone, { binary: true });
+      const blob = new Blob([stlBinary], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = safeName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      return true;
+    }
+
+    function loadModelUrl(url, filename) {
+      clearCurrent();
+      lastPreviewShape = null;
+      const ext = filename.toLowerCase().split('.').pop();
+      const mat = makeStandardMat();
+
+      const onError = (err) => {
+        console.error(err);
+        window.showToast?.('Не удалось загрузить 3D-модель в сцену', 'error');
+      };
+
+      if (ext === 'stl') {
+        stlLoader.load(url, (geometry) => {
+          geometry.computeVertexNormals();
+          geometry.rotateX(-Math.PI / 2);
+          const mesh = new THREE.Mesh(geometry, mat);
+          currentObject = mesh;
+          scene.add(mesh);
+          fitCamera(mesh);
+        }, undefined, onError);
+      } else if (ext === 'obj') {
+        objLoader.load(url, (group) => {
+          group.traverse((child) => {
+            if (child.isMesh) child.material = mat;
+          });
+          currentObject = group;
+          scene.add(group);
+          fitCamera(group);
+        }, undefined, onError);
+      } else {
+        window.showToast?.('В браузере отображаются .stl и .obj, но файл можно открыть в Bambu Studio', 'ok');
+      }
+    }
+
+    function toggleWireframe() {
+      wireframeMode = !wireframeMode;
+      if (!currentObject) return;
+      currentObject.traverse?.((child) => {
+        if (child.isMesh && child.material) child.material.wireframe = wireframeMode;
+      });
+    }
+
+    function resetCamera() {
+      if (currentObject) {
+        fitCamera(currentObject);
+      } else {
+        camera.position.set(110, 90, 110);
+        controls.target.set(0, 0, 0);
+        controls.update();
+      }
+    }
+
+    new ResizeObserver(() => resize()).observe(container);
+    resize();
+
+    /* === МИНИ-ГОЛОГРАММА ДЛЯ КАРТОЧКИ «ФАЙЛЫ И 3D» НА MIND-MAP === */
+    const holoCanvas = document.getElementById('holo-canvas');
+    const holoScene = new THREE.Scene();
+    const holoCamera = new THREE.PerspectiveCamera(40, 142 / 144, 0.1, 2000);
+    holoCamera.position.set(0, 2.1, 4.4);
+    holoCamera.lookAt(0, 0, 0);
+
+    const holoRenderer = holoCanvas
+      ? new THREE.WebGLRenderer({ canvas: holoCanvas, alpha: true, antialias: true })
+      : null;
+    if (holoRenderer) {
+      holoRenderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      holoRenderer.setSize(142, 144, false);
+    }
+
+    const holoPivot = new THREE.Group();
+    holoScene.add(holoPivot);
+
+    // Проекционное голографическое кольцо-подставка
+    const ringGeom = new THREE.RingGeometry(1.15, 1.24, 40);
+    ringGeom.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x60a5fa,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+    });
+    const holoRing = new THREE.Mesh(ringGeom, ringMat);
+    holoRing.position.y = -1.05;
+    holoScene.add(holoRing);
+
+    let holoCurrent = null;
+
+    function clearHolo() {
+      if (!holoCurrent) return;
+      holoPivot.remove(holoCurrent);
+      holoCurrent.traverse?.((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
+          else child.material.dispose();
+        }
+      });
+      holoCurrent = null;
+    }
+
+    function makeHoloFromGeometry(geometry) {
+      const group = new THREE.Group();
+
+      const fillMat = new THREE.MeshBasicMaterial({
+        color: 0x3b82f6,
+        transparent: true,
+        opacity: 0.17,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      group.add(new THREE.Mesh(geometry, fillMat));
+
+      const wireMat = new THREE.MeshBasicMaterial({
+        color: 0x60a5fa,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.22,
+      });
+      group.add(new THREE.Mesh(geometry, wireMat));
+
+      const edges = new THREE.EdgesGeometry(geometry, 18);
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: 0xbfdbfe,
+        transparent: true,
+        opacity: 0.92,
+      });
+      group.add(new THREE.LineSegments(edges, edgeMat));
+
+      return group;
+    }
+
+    function normalizeHoloObject(obj) {
+      const box = new THREE.Box3().setFromObject(obj);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+      const scale = 2.05 / maxDim;
+
+      const wrapper = new THREE.Group();
+      obj.position.sub(center);
+      wrapper.add(obj);
+      wrapper.scale.setScalar(scale);
+      wrapper.position.y = 0.08;
+      return wrapper;
+    }
+
+    function showHoloPlaceholder() {
+      clearHolo();
+      const preview = buildParametricGroup(
+        { shape: 'enclosure', width: 60, depth: 36, height: 24, wall: 3 },
+        new THREE.MeshBasicMaterial({ color: 0x3b82f6, transparent: true, opacity: 0.16, depthWrite: false })
+      );
+      const holoGroup = new THREE.Group();
+      preview.traverse((child) => {
+        if (child.isMesh) {
+          const part = makeHoloFromGeometry(child.geometry.clone());
+          part.position.copy(child.position);
+          holoGroup.add(part);
+        }
+      });
+      holoCurrent = normalizeHoloObject(holoGroup);
+      holoPivot.add(holoCurrent);
+      const lbl = document.getElementById('mm-holo-label');
+      if (lbl) lbl.textContent = 'HOLO 3D';
+    }
+
+    function loadHoloModelUrl(url, filename) {
+      if (!holoRenderer) return;
+      const ext = (filename || '').toLowerCase().split('.').pop();
+      const lbl = document.getElementById('mm-holo-label');
+      if (lbl) lbl.textContent = filename || 'HOLO 3D';
+
+      if (ext === 'stl') {
+        stlLoader.load(
+          url,
+          (geometry) => {
+            geometry.computeVertexNormals();
+            geometry.rotateX(-Math.PI / 2);
+            clearHolo();
+            const holoObj = makeHoloFromGeometry(geometry);
+            holoCurrent = normalizeHoloObject(holoObj);
+            holoPivot.add(holoCurrent);
+          },
+          undefined,
+          () => showHoloPlaceholder()
+        );
+      } else if (ext === 'obj') {
+        objLoader.load(
+          url,
+          (group) => {
+            clearHolo();
+            const holoGroup = new THREE.Group();
+            group.traverse((child) => {
+              if (child.isMesh && child.geometry) {
+                holoGroup.add(makeHoloFromGeometry(child.geometry.clone()));
+              }
+            });
+            holoCurrent = normalizeHoloObject(holoGroup);
+            holoPivot.add(holoCurrent);
+          },
+          undefined,
+          () => showHoloPlaceholder()
+        );
+      } else {
+        showHoloPlaceholder();
+      }
+    }
+
+    showHoloPlaceholder();
+
+    (function animate(ts) {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+
+      if (holoRenderer) {
+        const t = ts * 0.001;
+        holoPivot.rotation.y = t * 0.65;
+        holoPivot.position.y = Math.sin(t * 2.1) * 0.06;
+        holoRing.rotation.z = -t * 0.4;
+        holoRenderer.render(holoScene, holoCamera);
+      }
+    })(0);
+
+    window.nova3D = {
+      loadModelUrl,
+      updateParametricPreview,
+      exportCurrentSTL,
+      toggleWireframe,
+      resetCamera,
+      resize,
+    };
+    window.novaHolo = {
+      loadModelUrl: loadHoloModelUrl,
+      showPlaceholder: showHoloPlaceholder,
+    };
+  </script>
+
+  <!-- ЛОГИКА ПРИЛОЖЕНИЯ, ЗВЁЗДНЫЙ ФОН, ЯДРО СВЕРХНОВОЙ И MIND-MAP -->
+  <script>
+    /* ============================================================
+       1. СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+       ============================================================ */
+    const renderedIds = new Set();
+    let currentConfirmId = null;
+    let settingsInitialized = false;
+    let isBusy = false;
+    let isListening = false;
+    let isOffline = false;
+    let hasPendingConfirm = false;
+
+    let uiMode = localStorage.getItem('nova_ui_mode') || 'hud';
+    let activeScreen = uiMode === 'hud' ? 'overview' : 'chat';
+    let activeDrawer = null;
+
+    let pollTimer = null;
+    let pollInFlight = false;
+    let pendingImmediatePoll = false;
+    let stateEpoch = 0;
+
+    let projectsCache = [];
+    let selectedProjectSlug = null;
+    let inventoryCache = [];
+    let modelsCache = [];
+    let activeModel = null;
+    let isParametricPreview = false;
+    let activeHoloKey = null;
+    let notesCache = [];
+    let remindersCache = [];
+    let statusSummaryLine = '';
+    let lastAnalogsData = null;
+
+    let shockwaves = [];
+    let hoveredNodeId = null;
+    let mindmapZoom = 1;
+    let nodeOffsets = {};
+    try {
+      nodeOffsets = JSON.parse(localStorage.getItem('nova_mm_offsets') || '{}') || {};
+    } catch (_) {
+      nodeOffsets = {};
+    }
+
+    const welcomeGreetings = ['Добро пожаловать', 'С возвращением'];
+    const welcomeTitleEl = document.getElementById('welcomeTitle');
+    if (welcomeTitleEl) {
+      welcomeTitleEl.textContent = welcomeGreetings[Math.floor(Math.random() * welcomeGreetings.length)];
+    }
+
+    const SPARKLE_SVG =
+      '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">' +
+      '<path d="M12 2C12.9 7.8 16.2 11.1 22 12C16.2 12.9 12.9 16.2 12 22C11.1 16.2 7.8 12.9 2 12C7.8 11.1 11.1 7.8 12 2Z"/></svg>';
+
+    function escapeHtml(str) {
+      const map = {
+        '&': '\u0026amp;',
+        '<': '\u0026lt;',
+        '>': '\u0026gt;',
+        '"': '\u0026quot;',
+        "'": '\u0026#39;',
+      };
+      return String(str ?? '').replace(/[&<>"']/g, (ch) => map[ch]);
+    }
+
+    function showToast(text, type = '') {
+      const bar = document.getElementById('toast-bar');
+      const el = document.createElement('div');
+      el.className = 'toast ' + type;
+      el.textContent = text;
+      bar.appendChild(el);
+      setTimeout(() => el.remove(), 3600);
+    }
+    window.showToast = showToast;
+
+    function triggerSupernovaBurst() {
+      shockwaves.push({ r: 24, alpha: 0.95 });
+    }
+
+    function viewerToggleWireframe() {
+      if (window.nova3D) window.nova3D.toggleWireframe();
+      else showToast('3D-вьювер ещё загружается...', 'error');
+    }
+
+    function viewerResetCamera() {
+      if (window.nova3D) window.nova3D.resetCamera();
+      else showToast('3D-вьювер ещё загружается...', 'error');
+    }
+
+    async function apiRequest(url, options = {}) {
+      const res = await fetch(url, {
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+        ...options,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `Ошибка ${res.status}`);
+      return data;
+    }
+
+    /* ============================================================
+       2. КОСМИЧЕСКОЕ ЗВЁЗДНОЕ НЕБО (CANVAS)
+       ============================================================ */
+    (function initStarfield() {
+      const canvas = document.getElementById('starfield-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let w = 0, h = 0;
+      let stars = [];
+      let shootingStars = [];
+
+      function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        w = window.innerWidth;
+        h = window.innerHeight;
+        canvas.width = w * dpr;
+        canvas.height = h * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const count = Math.min(240, Math.floor((w * h) / 6800));
+        stars = Array.from({ length: count }, () => ({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          r: Math.random() * 1.5 + 0.3,
+          a: Math.random() * 0.72 + 0.2,
+          twinkleSpeed: Math.random() * 0.018 + 0.004,
+          phase: Math.random() * Math.PI * 2,
+          tint: Math.random() < 0.36 ? 'blue' : 'white',
+        }));
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+
+      function tick(ts) {
+        ctx.clearRect(0, 0, w, h);
+
+        const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.41, 24, w * 0.5, h * 0.46, Math.max(w, h) * 0.8);
+        bgGrad.addColorStop(0, '#0b1430');
+        bgGrad.addColorStop(0.38, '#050916');
+        bgGrad.addColorStop(1, '#020307');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        for (const s of stars) {
+          const alpha = s.a * (0.54 + 0.46 * Math.sin(ts * 0.001 * (s.twinkleSpeed * 80) + s.phase));
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fillStyle = s.tint === 'blue'
+            ? `rgba(147, 197, 253, ${alpha.toFixed(3)})`
+            : `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
+          ctx.fill();
+
+          if (s.r > 1.42) {
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r * 3.1, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(59, 130, 246, ${(alpha * 0.24).toFixed(3)})`;
+            ctx.fill();
+          }
+        }
+
+        if (Math.random() < 0.005 && shootingStars.length < 2) {
+          shootingStars.push({
+            x: Math.random() * w * 0.84 + w * 0.08,
+            y: Math.random() * h * 0.34,
+            vx: (Math.random() * 4.5 + 4) * (Math.random() < 0.5 ? 1 : -1),
+            vy: Math.random() * 2 + 1.8,
+            life: 1,
+          });
+        }
+
+        for (let i = shootingStars.length - 1; i >= 0; i--) {
+          const st = shootingStars[i];
+          st.x += st.vx;
+          st.y += st.vy;
+          st.life -= 0.02;
+          if (st.life <= 0) {
+            shootingStars.splice(i, 1);
+            continue;
+          }
+          const grad = ctx.createLinearGradient(st.x, st.y, st.x - st.vx * 12, st.y - st.vy * 12);
+          grad.addColorStop(0, `rgba(255, 255, 255, ${st.life})`);
+          grad.addColorStop(0.42, `rgba(96, 165, 250, ${st.life * 0.65})`);
+          grad.addColorStop(1, 'rgba(59, 130, 246, 0)');
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(st.x, st.y);
+          ctx.lineTo(st.x - st.vx * 12, st.y - st.vy * 12);
+          ctx.stroke();
+        }
+
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    })();
+
+    /* ============================================================
+       3. ЯДРО СВЕРХНОВОЙ (АНИМАЦИЯ В ЦЕНТРЕ MIND-MAP)
+       ============================================================ */
+    (function initSupernovaCore() {
+      const canvas = document.getElementById('supernova-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const cx = canvas.width / 2;
+      const cy = canvas.height / 2;
+
+      const particles = Array.from({ length: 64 }, (_, i) => ({
+        angle: (Math.PI * 2 * i) / 64 + Math.random() * 0.25,
+        radius: 40 + Math.random() * 94,
+        speed: (Math.random() * 0.0085 + 0.0028) * (i % 2 ? 1 : -1),
+        size: Math.random() * 2.4 + 0.8,
+        alpha: Math.random() * 0.68 + 0.26,
+      }));
+
+      function draw(ts) {
+        const t = ts * 0.001;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const energy = isOffline ? 0.25 : isListening ? 1.6 : isBusy ? 1.95 : 1.0;
+        const pulse = 1 + Math.sin(t * (isBusy ? 5.6 : 2.1)) * (isBusy ? 0.12 : 0.055);
+
+        const corona = ctx.createRadialGradient(cx, cy, 10, cx, cy, 164 * pulse);
+        if (isOffline) {
+          corona.addColorStop(0, 'rgba(210, 220, 236, 0.65)');
+          corona.addColorStop(0.35, 'rgba(100, 116, 139, 0.25)');
+          corona.addColorStop(1, 'rgba(10, 15, 28, 0)');
+        } else if (hasPendingConfirm) {
+          corona.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+          corona.addColorStop(0.22, 'rgba(254, 240, 138, 0.78)');
+          corona.addColorStop(0.48, 'rgba(251, 191, 36, 0.36)');
+          corona.addColorStop(1, 'rgba(10, 15, 28, 0)');
+        } else {
+          corona.addColorStop(0, 'rgba(255, 255, 255, 1)');
+          corona.addColorStop(0.17, 'rgba(219, 234, 254, 0.88)');
+          corona.addColorStop(0.42, `rgba(59, 130, 246, ${(0.46 * Math.min(energy, 1.45)).toFixed(2)})`);
+          corona.addColorStop(0.75, 'rgba(29, 78, 216, 0.14)');
+          corona.addColorStop(1, 'rgba(4, 8, 20, 0)');
+        }
+        ctx.fillStyle = corona;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 170, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(t * 0.08);
+        for (let deg = 0; deg < 360; deg += 15) {
+          const rad = (deg * Math.PI) / 180;
+          const r1 = deg % 45 === 0 ? 136 : 142;
+          const r2 = 150;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(rad) * r1, Math.sin(rad) * r1);
+          ctx.lineTo(Math.cos(rad) * r2, Math.sin(rad) * r2);
+          ctx.strokeStyle = deg % 45 === 0 ? 'rgba(255,255,255,0.45)' : 'rgba(96,165,250,0.28)';
+          ctx.lineWidth = deg % 45 === 0 ? 1.8 : 1;
+          ctx.stroke();
+        }
+
+        for (let ring = 0; ring < 3; ring++) {
+          ctx.save();
+          ctx.rotate(t * (0.26 + ring * 0.16) * energy + ring * 1.05);
+          ctx.scale(1, 0.4 + ring * 0.14);
+          ctx.beginPath();
+          ctx.arc(0, 0, 80 + ring * 23, 0, Math.PI * 2);
+          ctx.strokeStyle = ring === 1
+            ? 'rgba(255, 255, 255, 0.38)'
+            : 'rgba(96, 165, 250, 0.42)';
+          ctx.lineWidth = ring === 0 ? 2 : 1.2;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        const rayLen = 112 * pulse * (isBusy ? 1.14 : 1);
+        const rayGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, rayLen);
+        rayGrad.addColorStop(0, 'rgba(255, 255, 255, 0.98)');
+        rayGrad.addColorStop(0.45, 'rgba(147, 197, 253, 0.58)');
+        rayGrad.addColorStop(1, 'rgba(59, 130, 246, 0)');
+
+        ctx.rotate(Math.sin(t * 0.65) * 0.08);
+        ctx.fillStyle = rayGrad;
+        for (let k = 0; k < 2; k++) {
+          ctx.save();
+          ctx.rotate(k * (Math.PI / 4));
+          const len = k === 0 ? rayLen : rayLen * 0.64;
+          const wid = k === 0 ? 16 : 9;
+          ctx.beginPath();
+          ctx.moveTo(0, -len);
+          ctx.quadraticCurveTo(wid, -wid, len, 0);
+          ctx.quadraticCurveTo(wid, wid, 0, len);
+          ctx.quadraticCurveTo(-wid, wid, -len, 0);
+          ctx.quadraticCurveTo(-wid, -wid, 0, -len);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        if (isListening) {
+          const waveR = ((t * 145) % 146) + 24;
+          const waveAlpha = Math.max(0, 1 - waveR / 170);
+          ctx.beginPath();
+          ctx.arc(cx, cy, waveR, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(219, 234, 254, ${waveAlpha.toFixed(2)})`;
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+        }
+
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const sw = shockwaves[i];
+          sw.r += 3.6;
+          sw.alpha -= 0.022;
+          if (sw.alpha <= 0 || sw.r > 172) {
+            shockwaves.splice(i, 1);
+            continue;
+          }
+          ctx.beginPath();
+          ctx.arc(cx, cy, sw.r, 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(191, 219, 254, ${sw.alpha.toFixed(2)})`;
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+        }
+
+        for (const p of particles) {
+          p.angle += p.speed * energy;
+          const px = cx + Math.cos(p.angle) * p.radius;
+          const py = cy + Math.sin(p.angle) * p.radius;
+          ctx.beginPath();
+          ctx.arc(px, py, p.size, 0, Math.PI * 2);
+          ctx.fillStyle = p.size > 2
+            ? `rgba(255, 255, 255, ${p.alpha})`
+            : `rgba(147, 197, 253, ${p.alpha})`;
+          ctx.fill();
+        }
+
+        requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+    })();
+
+    /* ============================================================
+       4. ПЕРЕКЛЮЧЕНИЕ РЕЖИМОВ ДИЗАЙНА И ЭКРАНОВ
+       ============================================================ */
+    function applyUiMode(mode, switchToDefaultScreen = false) {
+      uiMode = mode === 'classic' ? 'classic' : 'hud';
+      localStorage.setItem('nova_ui_mode', uiMode);
+      document.body.classList.toggle('mode-hud', uiMode === 'hud');
+      document.body.classList.toggle('mode-classic', uiMode === 'classic');
+
+      document.getElementById('settingsPopover').classList.remove('open');
+      document.getElementById('settingsBtn')?.classList.remove('active');
+      document.getElementById('hudSettingsBtn')?.classList.remove('active');
+
+      if (uiMode === 'classic' && activeScreen === 'overview') {
+        switchScreen('chat');
+      } else if (uiMode === 'hud' && switchToDefaultScreen) {
+        switchScreen('overview');
+      } else {
+        switchScreen(activeScreen);
+      }
+    }
+
+    function setUiMode(mode) {
+      applyUiMode(mode, mode === 'hud');
+      showToast(mode === 'hud' ? 'Включён космический Mind-Map дизайн' : 'Включён классический дизайн', 'ok');
+    }
+
+    function toggleUiMode() {
+      setUiMode(uiMode === 'hud' ? 'classic' : 'hud');
+    }
+
+    function switchScreen(name) {
+      if (uiMode === 'classic' && name === 'overview') name = 'chat';
+      activeScreen = name;
+
+      document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+      document.getElementById('screen-' + name)?.classList.add('active');
+
+      document.querySelectorAll('.icon-btn[data-screen]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.screen === name);
+      });
+      document.querySelectorAll('.hud-tab[data-screen]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.screen === name);
+      });
+
+      if (name === 'overview') {
+        applySavedNodeOffsets();
+        requestAnimationFrame(() => drawMindMapConnections());
+        loadMindMapData();
+      }
+      if (name === 'projects') loadProjects();
+      if (name === 'inventory') loadInventory();
+      if (name === 'cad') {
+        loadProjectsForSelect();
+        loadModels();
+        setTimeout(() => window.nova3D?.resize(), 70);
+      }
+    }
+
+    function openAnalogsFromMap() {
+      switchScreen('cad');
+      setTimeout(() => {
+        document.getElementById('analogs-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById('analog-part')?.focus();
+      }, 120);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.altKey && (e.key.toLowerCase() === 'm' || e.key.toLowerCase() === 'ь')) {
+        e.preventDefault();
+        toggleUiMode();
+      } else if (e.key === 'Escape') {
+        if (document.getElementById('side-drawer').classList.contains('open')) {
+          closeDrawer();
+        } else if (document.getElementById('settingsPopover').classList.contains('open')) {
+          document.getElementById('settingsPopover').classList.remove('open');
+          document.getElementById('settingsBtn')?.classList.remove('active');
+          document.getElementById('hudSettingsBtn')?.classList.remove('active');
+        } else if (uiMode === 'hud' && activeScreen !== 'overview') {
+          switchScreen('overview');
+        }
+      }
+    });
+
+    /* ============================================================
+       5. MIND-MAP: СТРЕЛКИ, HOVER-ПОДСВЕТКА, DRAG & DROP, ЗУМ
+       ============================================================ */
+    const MINDMAP_LINKS = [
+      { from: 'node-core', to: 'node-next',      type: 'primary' },
+      { from: 'node-core', to: 'node-files',     type: 'primary' },
+      { from: 'node-core', to: 'node-notes',     type: 'primary' },
+      { from: 'node-core', to: 'node-telemetry', type: 'primary' },
+      { from: 'node-core', to: 'node-brief',     type: 'primary' },
+      { from: 'node-core', to: 'node-plan',      type: 'primary' },
+      { from: 'node-core', to: 'node-parts',     type: 'primary' },
+      { from: 'node-core', to: 'node-analogs',   type: 'primary' },
+      { from: 'node-notes', to: 'node-files',    type: 'secondary', label: 'Идеи → CAD' },
+      { from: 'node-brief', to: 'node-plan',     type: 'secondary', label: 'Бриф → План' },
+      { from: 'node-plan',  to: 'node-next',     type: 'secondary', label: 'Фокус' },
+      { from: 'node-plan',  to: 'node-parts',    type: 'secondary', label: 'BOM' },
+      { from: 'node-parts', to: 'node-analogs',  type: 'secondary', label: 'Поиск цены' },
+    ];
+
+    function getStageBox(el) {
+      const stage = document.getElementById('mindmapStage');
+      const sr = stage.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      const scale = mindmapZoom || 1;
+      const x = (r.left - sr.left) / scale;
+      const y = (r.top - sr.top) / scale;
+      const w = r.width / scale;
+      const h = r.height / scale;
+      return { x, y, w, h, cx: x + w / 2, cy: y + h / 2 };
+    }
+
+    function getEdgePoint(box, targetCx, targetCy, isCircle = false) {
+      const dx = targetCx - box.cx;
+      const dy = targetCy - box.cy;
+      if (isCircle) {
+        const len = Math.hypot(dx, dy) || 1;
+        const r = Math.min(box.w, box.h) * 0.45;
+        return { x: box.cx + (dx / len) * r, y: box.cy + (dy / len) * r, nx: dx / len, ny: dy / len };
+      }
+      const hw = box.w / 2;
+      const hh = box.h / 2;
+      if (Math.abs(dx) * hh > Math.abs(dy) * hw) {
+        const sx = dx >= 0 ? 1 : -1;
+        return { x: box.cx + sx * hw, y: box.cy + ((dy * hw) / (Math.abs(dx) || 1)) * 0.34, nx: sx, ny: 0 };
+      } else {
+        const sy = dy >= 0 ? 1 : -1;
+        return { x: box.cx + ((dx * hh) / (Math.abs(dy) || 1)) * 0.34, y: box.cy + sy * hh, nx: 0, ny: sy };
+      }
+    }
+
+    function drawMindMapConnections() {
+      const svg = document.getElementById('mindmap-svg');
+      const layer = document.getElementById('mindmap-links-layer');
+      if (!svg || !layer || uiMode !== 'hud' || activeScreen !== 'overview') return;
+
+      svg.classList.toggle('has-hover', Boolean(hoveredNodeId));
+
+      let svgHtml = '';
+      for (const link of MINDMAP_LINKS) {
+        const elA = document.getElementById(link.from);
+        const elB = document.getElementById(link.to);
+        if (!elA || !elB) continue;
+
+        const boxA = link.from === 'node-core'
+          ? getStageBox(elA.querySelector('.supernova-orb-wrap'))
+          : getStageBox(elA);
+        const boxB = getStageBox(elB);
+
+        const p1 = getEdgePoint(boxA, boxB.cx, boxB.cy, link.from === 'node-core');
+        const p2 = getEdgePoint(boxB, boxA.cx, boxA.cy, false);
+
+        const endX = p2.x + p2.nx * 5;
+        const endY = p2.y + p2.ny * 5;
+
+        const dist = Math.hypot(endX - p1.x, endY - p1.y);
+        const curve = Math.min(92, dist * 0.35);
+
+        const c1x = p1.x + p1.nx * curve;
+        const c1y = p1.y + p1.ny * curve;
+        const c2x = endX + p2.nx * curve;
+        const c2y = endY + p2.ny * curve;
+
+        const d = `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${endX.toFixed(1)} ${endY.toFixed(1)}`;
+        const isSec = link.type === 'secondary';
+        const marker = isSec ? 'url(#arrowHeadBlue)' : 'url(#arrowHead)';
+        const isLit = hoveredNodeId && (link.from === hoveredNodeId || link.to === hoveredNodeId);
+
+        const midX = 0.125 * p1.x + 0.375 * c1x + 0.375 * c2x + 0.125 * endX;
+        const midY = 0.125 * p1.y + 0.375 * c1y + 0.375 * c2y + 0.125 * endY;
+
+        let labelSvg = '';
+        if (link.label && dist > 68) {
+          const w = Math.max(46, link.label.length * 6.2 + 14);
+          labelSvg = `
+            <rect class="conn-label-bg" x="${(midX - w / 2).toFixed(1)}" y="${(midY - 9).toFixed(1)}" width="${w.toFixed(1)}" height="18" rx="9" />
+            <text class="conn-label-text" x="${midX.toFixed(1)}" y="${(midY + 3.2).toFixed(1)}" text-anchor="middle">${escapeHtml(link.label)}</text>
+          `;
+        }
+
+        svgHtml += `
+          <g class="mm-link-group ${isLit ? 'lit' : ''}" data-from="${link.from}" data-to="${link.to}">
+            <path class="conn-glow" d="${d}" />
+            <path class="conn-line ${isSec ? 'secondary' : ''}" d="${d}" marker-end="${marker}" />
+            ${!isSec ? `<path class="conn-pulse ${isBusy ? 'fast' : ''}" d="${d}" />` : ''}
+            <circle class="conn-port-outer" cx="${p1.x.toFixed(1)}" cy="${p1.y.toFixed(1)}" r="4" />
+            <circle class="conn-port-inner" cx="${p1.x.toFixed(1)}" cy="${p1.y.toFixed(1)}" r="1.8" />
+            ${labelSvg}
+          </g>
+        `;
+      }
+      layer.innerHTML = svgHtml;
+    }
+
+    function initNodeHoverHighlight() {
+      const svg = document.getElementById('mindmap-svg');
+      document.querySelectorAll('[data-node]').forEach((node) => {
+        const id = node.dataset.node;
+        node.addEventListener('mouseenter', () => {
+          hoveredNodeId = id;
+          svg.classList.add('has-hover');
+          svg.querySelectorAll('.mm-link-group').forEach((g) => {
+            g.classList.toggle('lit', g.dataset.from === id || g.dataset.to === id);
+          });
+        });
+        node.addEventListener('mouseleave', () => {
+          hoveredNodeId = null;
+          svg.classList.remove('has-hover');
+          svg.querySelectorAll('.mm-link-group').forEach((g) => g.classList.remove('lit'));
+        });
+      });
+    }
+
+    function applySavedNodeOffsets() {
+      document.querySelectorAll('.mm-node[data-node]').forEach((node) => {
+        const id = node.dataset.node;
+        const off = nodeOffsets[id];
+        if (off && Number.isFinite(off.dx) && Number.isFinite(off.dy)) {
+          node.style.marginLeft = off.dx + 'px';
+          node.style.marginTop = off.dy + 'px';
+        } else {
+          node.style.marginLeft = '';
+          node.style.marginTop = '';
+        }
+      });
+    }
+
+    function initMindMapDrag() {
+      document.querySelectorAll('.mm-node[data-node]').forEach((node) => {
+        const head = node.querySelector('.mm-head');
+        if (!head) return;
+
+        head.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('button')) return;
+          e.preventDefault();
+          const id = node.dataset.node;
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const cur = nodeOffsets[id] || { dx: 0, dy: 0 };
+          const baseDx = cur.dx || 0;
+          const baseDy = cur.dy || 0;
+
+          node.classList.add('dragging');
+          head.setPointerCapture?.(e.pointerId);
+
+          function onMove(ev) {
+            const scale = mindmapZoom || 1;
+            const dx = baseDx + (ev.clientX - startX) / scale;
+            const dy = baseDy + (ev.clientY - startY) / scale;
+            nodeOffsets[id] = { dx, dy };
+            node.style.marginLeft = dx + 'px';
+            node.style.marginTop = dy + 'px';
+            drawMindMapConnections();
+          }
+
+          function onUp() {
+            node.classList.remove('dragging');
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            localStorage.setItem('nova_mm_offsets', JSON.stringify(nodeOffsets));
+            drawMindMapConnections();
+          }
+
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+          window.addEventListener('pointercancel', onUp);
+        });
+      });
+    }
+
+    function zoomMindMap(delta) {
+      mindmapZoom = Math.max(0.72, Math.min(1.28, Number((mindmapZoom + delta).toFixed(2))));
+      document.getElementById('mindmapStage').style.transform = `scale(${mindmapZoom})`;
+      document.getElementById('zoomLabel').textContent = Math.round(mindmapZoom * 100) + '%';
+      requestAnimationFrame(() => drawMindMapConnections());
+    }
+
+    function resetMindMapZoom() {
+      mindmapZoom = 1;
+      document.getElementById('mindmapStage').style.transform = 'scale(1)';
+      document.getElementById('zoomLabel').textContent = '100%';
+      requestAnimationFrame(() => drawMindMapConnections());
+    }
+
+    function resetMindMapLayout() {
+      nodeOffsets = {};
+      localStorage.removeItem('nova_mm_offsets');
+      applySavedNodeOffsets();
+      resetMindMapZoom();
+      showToast('Раскладка схемы сброшена', 'ok');
+    }
+
+    window.addEventListener('resize', () => {
+      if (uiMode === 'hud' && activeScreen === 'overview') {
+        requestAnimationFrame(() => drawMindMapConnections());
+      }
+    });
+
+    /* ============================================================
+       6. ЗАПОЛНЕНИЕ КАРТОЧЕК MIND-MAP ЖИВЫМИ ДАННЫМИ
+       ============================================================ */
+    async function loadMindMapData() {
+      const results = await Promise.allSettled([
+        apiRequest('/api/projects'),
+        apiRequest('/api/inventory'),
+        apiRequest('/api/models'),
+        apiRequest('/api/notes'),
+        apiRequest('/api/reminders'),
+        apiRequest('/api/status'),
+      ]);
+
+      if (results[0].status === 'fulfilled') {
+        projectsCache = results[0].value.projects || results[0].value || [];
+        if (!selectedProjectSlug && projectsCache.length) {
+          selectedProjectSlug = projectsCache[0].slug;
+        } else if (selectedProjectSlug && !projectsCache.some((p) => p.slug === selectedProjectSlug)) {
+          selectedProjectSlug = projectsCache[0]?.slug || null;
+        }
+      }
+      if (results[1].status === 'fulfilled') {
+        inventoryCache = results[1].value.items || results[1].value || [];
+      }
+      if (results[2].status === 'fulfilled') {
+        modelsCache = results[2].value.models || [];
+      }
+      if (results[3].status === 'fulfilled') {
+        notesCache = results[3].value.notes || [];
+      }
+      if (results[4].status === 'fulfilled') {
+        remindersCache = results[4].value.reminders || [];
+      }
+      if (results[5].status === 'fulfilled') {
+        const raw = String(results[5].value.status || '').replace(/\s+/g, ' ').trim();
+        statusSummaryLine = raw.slice(0, 74);
+      }
+
+      renderHudProjectSelect();
+      renderMindMapNodes();
+      requestAnimationFrame(() => drawMindMapConnections());
+    }
+
+    function renderHudProjectSelect() {
+      const sel = document.getElementById('hudProjectSelect');
+      if (!sel) return;
+      if (!projectsCache.length) {
+        sel.innerHTML = '<option value="">Нет проектов</option>';
+        return;
+      }
+      sel.innerHTML = projectsCache
+        .map((p) => `<option value="${escapeHtml(p.slug)}" ${p.slug === selectedProjectSlug ? 'selected' : ''}>${escapeHtml(p.name || p.slug)}</option>`)
+        .join('');
+    }
+
+    function onHudProjectChange(slug) {
+      selectedProjectSlug = slug || null;
+      renderMindMapNodes();
+      if (activeScreen === 'projects') {
+        const idx = projectsCache.findIndex((p) => p.slug === selectedProjectSlug);
+        if (idx >= 0) selectProject(idx);
+      }
+    }
+
+    function getActiveProject() {
+      return projectsCache.find((p) => p.slug === selectedProjectSlug) || projectsCache[0] || null;
+    }
+
+    function renderMindMapNodes() {
+      const proj = getActiveProject();
+      const savedIdeaDraft = document.getElementById('mm-quick-idea')?.value || '';
+
+      // 0. СЛЕДУЮЩИЙ ШАГ
+      const nextEl = document.getElementById('mm-next-body');
+      if (proj && (proj.phases || []).length) {
+        const idx = proj.phases.findIndex((ph) => !ph.done);
+        if (idx >= 0) {
+          nextEl.innerHTML = `
+            <div class="mm-item" style="border-color:rgba(96,165,250,0.34); background:rgba(59,130,246,0.1);">
+              <span class="mm-item-title"><strong style="color:var(--nova-ice);">Этап ${idx + 1}:</strong> ${escapeHtml(proj.phases[idx].title || '')}</span>
+              <button class="btn primary xs" onclick="togglePhase(${idx + 1}, true)">Готово ✓</button>
+            </div>
+          `;
+        } else {
+          nextEl.innerHTML = `<div class="mm-item"><span class="mm-item-title" style="color:var(--ok);">✦ Все этапы проекта завершены!</span></div>`;
+        }
+      } else {
+        nextEl.innerHTML = `<div style="color:var(--text-muted); font-size:11.5px;">Создай проект или добавь этапы — здесь появится текущий фокус.</div>`;
+      }
+
+      // 1. БРИФ ПРОЕКТА
+      const briefEl = document.getElementById('mm-brief-body');
+      if (proj) {
+        const phases = proj.phases || [];
+        const done = phases.filter((x) => x.done).length;
+        const pct = phases.length ? Math.round((done / phases.length) * 100) : 0;
+        briefEl.innerHTML = `
+          <div style="font-size:13.5px; font-weight:600; color:var(--white);">${escapeHtml(proj.name || proj.slug)}</div>
+          <div style="font-size:11.5px; color:var(--text-secondary); line-height:1.4;">${escapeHtml(proj.brief || 'Описание пока не задано')}</div>
+          <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--nova-ice); margin-top:4px;">
+            <span>Прогресс: ${done}/${phases.length}</span>
+            <span>${pct}%</span>
+          </div>
+          <div class="mm-progress-bar"><div class="mm-progress-fill" style="width:${pct}%"></div></div>
+        `;
+      } else {
+        briefEl.innerHTML = `
+          <div style="color:var(--text-muted); font-size:12px;">Проектов пока нет.</div>
+          <button class="btn primary xs" style="margin-top:4px;" onclick="switchScreen('projects')">+ Создать проект</button>
+        `;
+      }
+
+      // 2. ПЛАН И ЭТАПЫ
+      const planEl = document.getElementById('mm-plan-body');
+      if (proj && (proj.phases || []).length) {
+        planEl.innerHTML = proj.phases
+          .map((ph, i) => `
+            <label class="mm-phase-check">
+              <input type="checkbox" ${ph.done ? 'checked' : ''} onchange="togglePhase(${i + 1}, this.checked)" />
+              <span class="${ph.done ? 'done' : ''}">${i + 1}. ${escapeHtml(ph.title || '')}</span>
+            </label>
+          `)
+          .join('');
+      } else {
+        planEl.innerHTML = `<div style="color:var(--text-muted); font-size:12px;">Этапов пока нет — добавь в «Проектах» или попроси Nova.</div>`;
+      }
+
+      // 3. ДЕТАЛИ (BOM) И ИНВЕНТАРЬ
+      const partsEl = document.getElementById('mm-parts-body');
+      const parts = proj?.parts || [];
+      if (parts.length) {
+        let missingCount = 0;
+        const rowsHtml = parts.slice(0, 4).map((pt, i) => {
+          const req = Number(pt.quantity || 1);
+          const match = inventoryCache.find((inv) =>
+            (inv.name || '').toLowerCase().includes((pt.name || '').toLowerCase()) ||
+            (pt.name || '').toLowerCase().includes((inv.name || '').toLowerCase())
+          );
+          const have = Number(match?.quantity || 0);
+          const ok = have >= req;
+          if (!ok) missingCount++;
+          return `
+            <div class="mm-item">
+              <span class="mm-item-title">${escapeHtml(pt.name)} ×${req}</span>
+              <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
+                <span class="badge ${ok ? 'ok' : 'miss'}">${ok ? 'Есть' : '−' + Math.max(1, req - have)}</span>
+                ${!ok ? `<button class="btn nova-accent xs" title="Найти на Kaspi и Ozon" onclick="searchMissingPartByIdx(${i})">🔍</button>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+        partsEl.innerHTML = `
+          <div style="font-size:11px; color:var(--text-muted);">Склад: ${inventoryCache.length} поз. • Докупить: ${missingCount}</div>
+          ${rowsHtml}
+        `;
+      } else {
+        partsEl.innerHTML = `
+          <div style="font-size:12px; color:var(--nova-ice);">На складе: ${inventoryCache.length} позиций</div>
+          <div style="color:var(--text-muted); font-size:11.5px;">Спецификация BOM для текущего проекта пуста.</div>
+        `;
+      }
+
+      // 4. ФАЙЛЫ И 3D-МОДЕЛИ + ГОЛОГРАММА
+      const filesEl = document.getElementById('mm-files-body');
+      const projectModels = proj ? modelsCache.filter((m) => m.project_slug === proj.slug) : [];
+      const shownModels = projectModels.length ? projectModels : modelsCache;
+      if (shownModels.length) {
+        const hasCurrentHolo = shownModels.some((m) => `${m.project_slug}/${m.filename}` === activeHoloKey);
+        if (!hasCurrentHolo) {
+          const first = shownModels[0];
+          activeHoloKey = `${first.project_slug}/${first.filename}`;
+          window.novaHolo?.loadModelUrl(first.url + (first.url.includes('?') ? '&' : '?') + 't=' + Date.now(), first.filename);
+        }
+
+        filesEl.innerHTML = shownModels.slice(0, 5).map((m) => {
+          const globalIdx = modelsCache.findIndex((x) => x.filename === m.filename && x.project_slug === m.project_slug);
+          const key = `${m.project_slug}/${m.filename}`;
+          const isHoloAct = key === activeHoloKey;
+          return `
+            <div class="mm-item clickable ${isHoloAct ? 'holo-active' : ''}" onclick="selectHoloModel(${globalIdx})" ondblclick="openModelFromMap(${globalIdx})" title="Клик — показать голограмму, двойной клик — открыть в CAD">
+              <span class="mm-item-title">◆ ${escapeHtml(m.filename)}</span>
+              <button class="btn bambu xs" onclick="event.stopPropagation(); openModelInBambuByIdx(${globalIdx})">Bambu</button>
+            </div>
+          `;
+        }).join('');
+      } else {
+        activeHoloKey = null;
+        window.novaHolo?.showPlaceholder();
+        filesEl.innerHTML = `
+          <div style="color:var(--text-muted); font-size:12px;">3D-моделей пока нет.</div>
+          <button class="btn nova-accent xs" onclick="switchScreen('cad')">Создать 3D-модель</button>
+        `;
+      }
+
+      // 5. ИДЕИ И ЗАМЕТКИ
+      const notesEl = document.getElementById('mm-notes-body');
+      const notesListHtml = notesCache.length
+        ? notesCache.slice(0, 3).map((n) => `
+            <div class="mm-item clickable" onclick="openDrawer('notes')">
+              <span class="mm-item-title">✦ ${escapeHtml(n.filename || 'Заметка')}</span>
+              <span style="font-size:10.5px; color:var(--text-muted);">${escapeHtml((n.content || '').slice(0, 14))}…</span>
+            </div>
+          `).join('')
+        : '<div style="color:var(--text-muted); font-size:11.5px;">Заметок пока нет.</div>';
+
+      notesEl.innerHTML = `
+        ${notesListHtml}
+        <div class="mm-inline-form">
+          <input id="mm-quick-idea" type="text" placeholder="Быстрая идея..." onkeydown="if(event.key==='Enter') saveQuickIdea()" />
+          <button class="btn primary xs" onclick="saveQuickIdea()">+</button>
+        </div>
+      `;
+      if (savedIdeaDraft) {
+        const ideaEl = document.getElementById('mm-quick-idea');
+        if (ideaEl) ideaEl.value = savedIdeaDraft;
+      }
+
+      // 6. ЗАДАЧИ И ТЕЛЕМЕТРИЯ ПК
+      const telEl = document.getElementById('mm-telemetry-body');
+      const remHtml = remindersCache.length
+        ? remindersCache.slice(0, 2).map((r) => `
+            <div class="mm-item">
+              <span class="mm-item-title">${escapeHtml(r.text || '')}</span>
+              <span style="font-size:10.5px; color:var(--nova-glow);">${escapeHtml(r.due_at || '')}</span>
+            </div>
+          `).join('')
+        : '<div style="color:var(--text-muted); font-size:11.5px;">Активных напоминаний нет</div>';
+
+      const sysLine = statusSummaryLine
+        ? `<div style="font-size:11px; color:var(--nova-ice); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(statusSummaryLine)}">⚡ ${escapeHtml(statusSummaryLine)}</div>`
+        : '';
+
+      telEl.innerHTML = `
+        ${sysLine}
+        ${remHtml}
+        <div style="display:flex; gap:6px; margin-top:2px;">
+          <button class="btn xs" style="flex:1;" onclick="openDrawer('status')">Статус ПК</button>
+          <button class="btn xs" style="flex:1;" onclick="openDrawer('reminders')">+ Таймер</button>
+        </div>
+      `;
+
+      // 7. АНАЛОГИ И РЫНОК
+      renderMindMapAnalogs();
+    }
+
+    function renderMindMapAnalogs() {
+      const box = document.getElementById('mm-analogs-body');
+      if (!box) return;
+      const savedQueryDraft = document.getElementById('mm-analog-query')?.value || '';
+
+      let offersHtml = '';
+      if (lastAnalogsData && (lastAnalogsData.best_price || lastAnalogsData.fastest_delivery)) {
+        const picks = [];
+        if (lastAnalogsData.best_price) picks.push({ label: 'Выгодно', cls: 'ok', item: lastAnalogsData.best_price });
+        if (lastAnalogsData.fastest_delivery && lastAnalogsData.fastest_delivery.url !== lastAnalogsData.best_price?.url) {
+          picks.push({ label: 'Быстро', cls: '', item: lastAnalogsData.fastest_delivery });
+        }
+        offersHtml = picks.map(({ label, cls, item }) => {
+          const href = safeExternalUrl(item.url);
+          const priceStr = item.price
+            ? `${Number(item.price).toLocaleString('ru-RU')} ${escapeHtml(item.currency || '₸')}`
+            : 'Цена на сайте';
+          return `
+            <a class="mm-item clickable" style="text-decoration:none;" href="${href}" target="_blank" rel="noopener noreferrer">
+              <span class="mm-item-title">${escapeHtml(item.title)}</span>
+              <span class="badge ${cls}">${priceStr} • ${label}</span>
+            </a>
+          `;
+        }).join('');
+      } else {
+        offersHtml = '<div style="color:var(--text-muted); font-size:11.5px;">Сравни цены и доставку на Kaspi и Ozon или нажми 🔍 у детали в BOM.</div>';
+      }
+
+      box.innerHTML = `
+        <div class="mm-inline-form">
+          <input id="mm-analog-query" type="text" placeholder="Деталь для поиска (SG90, ESP32, корпус)..." onkeydown="if(event.key==='Enter') searchAnalogsFromMap()" />
+          <button class="btn primary xs" onclick="searchAnalogsFromMap()">Искать</button>
+        </div>
+        ${offersHtml}
+      `;
+      if (savedQueryDraft) {
+        const qEl = document.getElementById('mm-analog-query');
+        if (qEl) qEl.value = savedQueryDraft;
+      }
+    }
+
+    async function searchMissingPartByIdx(partIdx) {
+      const proj = getActiveProject();
+      const pt = proj?.parts?.[partIdx];
+      if (!pt) return;
+      const q = `${pt.name || ''} ${pt.notes || ''}`.trim();
+      const mapInp = document.getElementById('mm-analog-query');
+      if (mapInp) mapInp.value = q;
+      document.getElementById('analog-part').value = pt.name || '';
+      document.getElementById('analog-specs').value = pt.notes || '';
+      triggerSupernovaBurst();
+      showToast(`Ищу «${pt.name}» на Kaspi и Ozon...`, 'ok');
+      await searchAnalogsLive();
+      renderMindMapAnalogs();
+    }
+
+    async function searchAnalogsFromMap() {
+      const q = document.getElementById('mm-analog-query')?.value.trim();
+      if (!q) return openAnalogsFromMap();
+      document.getElementById('analog-part').value = q;
+      document.getElementById('analog-specs').value = '';
+      triggerSupernovaBurst();
+      showToast('Ищу предложения на Kaspi и Ozon...', 'ok');
+      await searchAnalogsLive();
+      renderMindMapAnalogs();
+    }
+
+    async function saveQuickIdea() {
+      const inp = document.getElementById('mm-quick-idea');
+      const text = inp?.value.trim();
+      if (!text) return;
+      const slugName = 'idea_' + new Date().toISOString().slice(11, 19).replace(/:/g, '');
+      try {
+        await apiRequest('/api/notes', {
+          method: 'POST',
+          body: JSON.stringify({ filename: slugName, content: text }),
+        });
+        inp.value = '';
+        triggerSupernovaBurst();
+        showToast('Идея сохранена в заметки', 'ok');
+        await loadMindMapData();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function selectHoloModel(idx) {
+      const m = modelsCache[idx];
+      if (!m) return;
+      activeHoloKey = `${m.project_slug}/${m.filename}`;
+      window.novaHolo?.loadModelUrl(m.url + (m.url.includes('?') ? '&' : '?') + 't=' + Date.now(), m.filename);
+      renderMindMapNodes();
+    }
+
+    function openModelFromMap(idx) {
+      switchScreen('cad');
+      setTimeout(() => {
+        if (idx >= 0) selectModel(idx);
+      }, 120);
+    }
+
+    function openModelInBambuByIdx(idx) {
+      const m = modelsCache[idx];
+      if (!m) return;
+      openModelInBambu(m.project_slug, m.filename);
+    }
+
+    /* ============================================================
+       7. ЧАТ, ГОЛОС И POLLING /api/state
+       ============================================================ */
+    const chatInput = document.getElementById('chatInput');
+    const hudChatInput = document.getElementById('hudChatInput');
+
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendText('chat');
+      }
+    });
+    hudChatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendText('hud');
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      const pop = document.getElementById('settingsPopover');
+      const btn1 = document.getElementById('settingsBtn');
+      const btn2 = document.getElementById('hudSettingsBtn');
+      if (pop.classList.contains('open') && !pop.contains(e.target) && !btn1.contains(e.target) && !btn2.contains(e.target)) {
+        pop.classList.remove('open');
+        btn1.classList.remove('active');
+        btn2.classList.remove('active');
+      }
+    });
+
+    function syncTtsUi(enabled) {
+      document.getElementById('ttsToggle').checked = enabled;
+      document.getElementById('ttsIconOn').style.display = enabled ? 'block' : 'none';
+      document.getElementById('ttsIconOff').style.display = enabled ? 'none' : 'block';
+      document.getElementById('ttsQuickBtn').setAttribute('data-tooltip', enabled ? 'Озвучка: вкл' : 'Озвучка: выкл');
+
+      document.getElementById('hudTtsOn').style.display = enabled ? 'block' : 'none';
+      document.getElementById('hudTtsOff').style.display = enabled ? 'none' : 'block';
+      document.getElementById('hudTtsBtn').title = enabled ? 'Озвучка: вкл' : 'Озвучка: выкл';
+    }
+
+    function setControlsDisabled(disabled) {
+      document.getElementById('sendBtn').disabled = disabled;
+      document.getElementById('micBtn').disabled = disabled;
+      document.getElementById('hudSendBtn').disabled = disabled;
+      document.getElementById('hudMicBtn').disabled = disabled;
+      document.getElementById('newChatBtn').disabled = disabled;
+      document.querySelectorAll('.quick-trigger').forEach((el) => {
+        el.disabled = disabled;
+      });
+    }
+
+    function toggleSettings(e) {
+      e.stopPropagation();
+      const open = document.getElementById('settingsPopover').classList.toggle('open');
+      document.getElementById('settingsBtn').classList.toggle('active', open);
+      document.getElementById('hudSettingsBtn').classList.toggle('active', open);
+    }
+
+    function toggleTtsQuick() {
+      const box = document.getElementById('ttsToggle');
+      syncTtsUi(!box.checked);
+      updateSettings();
+    }
+
+    async function updateSettings() {
+      const enabled = document.getElementById('ttsToggle').checked;
+      syncTtsUi(enabled);
+      try {
+        await apiRequest('/api/settings', {
+          method: 'POST',
+          body: JSON.stringify({
+            tts_enabled: enabled,
+            stt_provider: document.getElementById('sttSelect').value,
+            mic_seconds: parseInt(document.getElementById('micSeconds').value, 10),
+          }),
+        });
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function createMessageElement(m) {
+      const row = document.createElement('div');
+      row.className = `msg-row ${m.role}`;
+      if (m.role === 'assistant') {
+        const av = document.createElement('div');
+        av.className = 'nova-avatar';
+        av.innerHTML = SPARKLE_SVG;
+        row.appendChild(av);
+      }
+      const bubble = document.createElement('div');
+      bubble.className = 'msg-bubble';
+      const txt = document.createElement('div');
+      txt.textContent = m.text;
+      bubble.appendChild(txt);
+      if (m.time) {
+        const t = document.createElement('div');
+        t.className = 'msg-time';
+        t.textContent = m.time;
+        bubble.appendChild(t);
+      }
+      row.appendChild(bubble);
+      return row;
+    }
+
+    function syncChatView(messages, busy, listening, hasConfirm) {
+      const welcome = document.getElementById('welcomeScreen');
+      const container = document.getElementById('chatContainer');
+      const list = document.getElementById('messagesList');
+      const scroll = document.getElementById('chatScroll');
+      const typing = document.getElementById('typingRow');
+
+      if (!messages.length) {
+        renderedIds.clear();
+        list.innerHTML = '';
+        welcome.classList.remove('hidden');
+        container.classList.add('hidden');
+        document.getElementById('coreLastReply').textContent = 'Нажми на ядро для голоса или напиши команду ниже';
+      } else {
+        welcome.classList.add('hidden');
+        container.classList.remove('hidden');
+        let added = false;
+        for (const m of messages) {
+          if (!renderedIds.has(m.id)) {
+            renderedIds.add(m.id);
+            list.appendChild(createMessageElement(m));
+            added = true;
+          }
+        }
+        if (added) {
+          requestAnimationFrame(() => { scroll.scrollTop = scroll.scrollHeight; });
+          triggerSupernovaBurst();
+        }
+
+        const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
+        if (lastAssistant) {
+          document.getElementById('coreLastReply').textContent = lastAssistant.text;
+        }
+      }
+      typing.classList.toggle('visible', busy && !listening && !hasConfirm && messages.length > 0);
+    }
+
+    function schedulePoll(ms) {
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(pollState, ms);
+    }
+
+    function triggerImmediatePoll() {
+      stateEpoch++;
+      clearTimeout(pollTimer);
+      if (pollInFlight) pendingImmediatePoll = true;
+      else pollState();
+    }
+
+    function refreshVisibleViewIfIdle() {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+      loadMindMapData();
+      if (activeScreen === 'projects') loadProjects();
+      if (activeScreen === 'inventory') loadInventory();
+      if (activeScreen === 'cad') loadModels();
+      if (activeDrawer) openDrawer(activeDrawer, true);
+    }
+
+    async function pollState() {
+      if (pollInFlight) {
+        pendingImmediatePoll = true;
+        return;
+      }
+      pollInFlight = true;
+      const myEpoch = stateEpoch;
+
+      try {
+        const data = await apiRequest('/api/state');
+        if (myEpoch !== stateEpoch) return;
+
+        isOffline = false;
+        const name = data.assistant_name || 'Nova';
+        document.getElementById('assistantName').textContent = name;
+        document.getElementById('hudAssistantName').textContent = name.toUpperCase();
+        document.getElementById('coreTitle').textContent = name.toUpperCase();
+
+        const prevBusy = isBusy;
+        isBusy = Boolean(data.busy);
+        isListening = Boolean(data.listening);
+        hasPendingConfirm = Boolean(data.pending_confirmation);
+        const statusStr = data.status_text || 'Готов к работе';
+
+        document.getElementById('statusText').textContent = statusStr;
+        document.getElementById('statusPill').classList.toggle('active', isBusy);
+        document.getElementById('statusDot').className = 'status-dot' + (isBusy ? ' pulse' : '');
+
+        document.getElementById('hudStatusText').textContent = statusStr;
+        document.getElementById('hudStatusPill').classList.toggle('active', isBusy);
+        document.getElementById('hudStatusDot').className = 'status-dot' + (isBusy ? ' pulse' : '');
+        document.getElementById('coreStateBadge').textContent = statusStr;
+
+        const thinking = isBusy && !isListening && !hasPendingConfirm;
+        document.getElementById('railLogo').classList.toggle('thinking', thinking);
+        document.getElementById('hudLogo').classList.toggle('thinking', thinking);
+        document.getElementById('micBtn').classList.toggle('recording', isListening);
+        document.getElementById('hudMicBtn').classList.toggle('recording', isListening);
+
+        setControlsDisabled(isBusy);
+
+        if (!settingsInitialized) {
+          syncTtsUi(Boolean(data.tts_enabled));
+          document.getElementById('sttSelect').value = data.stt_provider || 'auto';
+          document.getElementById('micSeconds').value = String(data.mic_seconds || 5);
+          settingsInitialized = true;
+        }
+
+        syncChatView(data.chat_log || [], isBusy, isListening, hasPendingConfirm);
+
+        const confirmWrap = document.getElementById('confirmWrapper');
+        const hudConfirm = document.getElementById('hudConfirmStrip');
+        if (hasPendingConfirm) {
+          currentConfirmId = data.pending_confirmation.id;
+          document.getElementById('confirmDesc').textContent = data.pending_confirmation.description;
+          document.getElementById('hudConfirmDesc').textContent = data.pending_confirmation.description;
+          confirmWrap.classList.add('visible');
+          hudConfirm.classList.add('visible');
+          document.getElementById('allowBtn').disabled = false;
+          document.getElementById('denyBtn').disabled = false;
+          document.getElementById('hudAllowBtn').disabled = false;
+          document.getElementById('hudDenyBtn').disabled = false;
+        } else {
+          currentConfirmId = null;
+          confirmWrap.classList.remove('visible');
+          hudConfirm.classList.remove('visible');
+        }
+
+        if (prevBusy !== isBusy && uiMode === 'hud' && activeScreen === 'overview') {
+          drawMindMapConnections();
+        }
+        if (prevBusy && !isBusy) {
+          refreshVisibleViewIfIdle();
+        }
+      } catch (_) {
+        if (myEpoch === stateEpoch) {
+          isOffline = true;
+          hasPendingConfirm = false;
+          document.getElementById('statusDot').className = 'status-dot offline';
+          document.getElementById('statusText').textContent = 'Нет связи';
+          document.getElementById('hudStatusDot').className = 'status-dot offline';
+          document.getElementById('hudStatusText').textContent = 'Нет связи';
+          document.getElementById('coreStateBadge').textContent = 'Нет связи с сервером';
+        }
+      } finally {
+        pollInFlight = false;
+        if (pendingImmediatePoll) {
+          pendingImmediatePoll = false;
+          schedulePoll(20);
+        } else {
+          schedulePoll(isBusy ? 180 : 750);
+        }
+      }
+    }
+
+    async function sendText(source = 'chat') {
+      const inp = source === 'hud' ? hudChatInput : chatInput;
+      const text = inp.value.trim();
+      if (!text || isBusy) return;
+      inp.value = '';
+      stateEpoch++;
+      isBusy = true;
+      setControlsDisabled(true);
+      triggerSupernovaBurst();
+
+      try {
+        await apiRequest('/api/chat', {
+          method: 'POST',
+          body: JSON.stringify({
+            message: text,
+            speak: document.getElementById('ttsToggle').checked,
+          }),
+        });
+      } catch (e) {
+        showToast(e.message, 'error');
+        isBusy = false;
+      }
+      triggerImmediatePoll();
+    }
+
+    function sendQuick(command) {
+      if (isBusy) return;
+      switchScreen('chat');
+      chatInput.value = command;
+      sendText('chat');
+    }
+
+    async function startVoice() {
+      if (isBusy) return;
+      stateEpoch++;
+      isBusy = true;
+      isListening = true;
+      triggerSupernovaBurst();
+      document.getElementById('micBtn').classList.add('recording');
+      document.getElementById('hudMicBtn').classList.add('recording');
+      document.getElementById('statusText').textContent = 'Слушаю...';
+      document.getElementById('hudStatusText').textContent = 'Слушаю...';
+      document.getElementById('coreStateBadge').textContent = 'Слушаю...';
+      document.getElementById('statusPill').classList.add('active');
+      document.getElementById('hudStatusPill').classList.add('active');
+      document.getElementById('statusDot').className = 'status-dot pulse';
+      document.getElementById('hudStatusDot').className = 'status-dot pulse';
+      setControlsDisabled(true);
+      schedulePoll(400);
+
+      try {
+        const res = await apiRequest('/api/voice', { method: 'POST' });
+        if (!res.ok) {
+          showToast(res.error || 'Речь не распознана.', 'error');
+          isBusy = false;
+        }
+      } catch (e) {
+        showToast(e.message, 'error');
+        isBusy = false;
+      } finally {
+        isListening = false;
+        document.getElementById('micBtn').classList.remove('recording');
+        document.getElementById('hudMicBtn').classList.remove('recording');
+        triggerImmediatePoll();
+      }
+    }
+
+    async function sendConfirm(approved) {
+      if (!currentConfirmId) return;
+      stateEpoch++;
+      ['allowBtn', 'denyBtn', 'hudAllowBtn', 'hudDenyBtn'].forEach((id) => {
+        document.getElementById(id).disabled = true;
+      });
+      document.getElementById('confirmWrapper').classList.remove('visible');
+      document.getElementById('hudConfirmStrip').classList.remove('visible');
+
+      try {
+        await apiRequest('/api/confirm', {
+          method: 'POST',
+          body: JSON.stringify({ id: currentConfirmId, approved }),
+        });
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+      triggerImmediatePoll();
+    }
+
+    async function resetChat() {
+      if (isBusy) return;
+      stateEpoch++;
+      try {
+        await apiRequest('/api/reset', { method: 'POST' });
+        renderedIds.clear();
+        document.getElementById('messagesList').innerHTML = '';
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+      triggerImmediatePoll();
+    }
+
+    /* ============================================================
+       8. ПРОЕКТЫ
+       ============================================================ */
+    async function loadProjects() {
+      const listEl = document.getElementById('projects-list');
+      try {
+        const data = await apiRequest('/api/projects');
+        projectsCache = data.projects || data || [];
+        renderHudProjectSelect();
+
+        if (!projectsCache.length) {
+          selectedProjectSlug = null;
+          listEl.innerHTML = '<div style="color:var(--text-muted);font-size:13px;">Проектов пока нет. Создай первый слева или через чат.</div>';
+          document.getElementById('project-detail').innerHTML = '<div class="card"><h3>Нет проектов</h3></div>';
+          renderMindMapNodes();
+          return;
+        }
+        listEl.innerHTML = '';
+        projectsCache.forEach((p, idx) => {
+          const item = document.createElement('div');
+          item.className = 'project-item' + (p.slug === selectedProjectSlug ? ' active' : '');
+          item.onclick = () => selectProject(idx);
+          const phases = p.phases || [];
+          const done = phases.filter((x) => x.done).length;
+          item.innerHTML = `
+            <div class="project-item-title">${escapeHtml(p.name || p.slug)}</div>
+            <div class="project-item-meta">Этапы: ${done}/${phases.length} • Деталей: ${(p.parts || []).length}</div>
+          `;
+          listEl.appendChild(item);
+        });
+
+        const curIdx = projectsCache.findIndex((p) => p.slug === selectedProjectSlug);
+        selectProject(curIdx >= 0 ? curIdx : 0);
+      } catch (err) {
+        listEl.innerHTML = `<div style="color:var(--danger);font-size:13px;">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    async function selectProject(idx) {
+      const p = projectsCache[idx];
+      if (!p) return;
+      selectedProjectSlug = p.slug;
+      renderHudProjectSelect();
+      document.querySelectorAll('.project-item').forEach((el, i) => el.classList.toggle('active', i === idx));
+
+      try { await loadInventory(); } catch (_) {}
+      renderMindMapNodes();
+
+      const detail = document.getElementById('project-detail');
+      const phases = p.phases || [];
+      const parts = p.parts || [];
+
+      const phasesHtml = phases.length
+        ? phases.map((ph, i) => `
+            <div class="phase-row">
+              <label class="phase-left">
+                <input type="checkbox" ${ph.done ? 'checked' : ''} onchange="togglePhase(${i + 1}, this.checked)" />
+                <span class="${ph.done ? 'phase-done' : ''}">${i + 1}. ${escapeHtml(ph.title || '')}</span>
+              </label>
+            </div>
+          `).join('')
+        : '<div style="color:var(--text-muted);font-size:13px;">Этапов пока нет.</div>';
+
+      const partsHtml = parts.length
+        ? parts.map((pt, i) => {
+            const req = Number(pt.quantity || 1);
+            const match = inventoryCache.find((inv) =>
+              (inv.name || '').toLowerCase().includes((pt.name || '').toLowerCase()) ||
+              (pt.name || '').toLowerCase().includes((inv.name || '').toLowerCase())
+            );
+            const have = Number(match?.quantity || 0);
+            const ok = have >= req;
+            const badge = ok
+              ? `<span class="badge ok">Есть ${have} шт.</span>`
+              : `<span class="badge miss">Нужно ${Math.max(1, req - have)} шт.</span>`;
+            return `
+              <div class="bom-row">
+                <div>
+                  <strong>${escapeHtml(pt.name || '')}</strong>
+                  <span style="color:var(--text-muted); margin-left:6px;">${req} шт.</span>
+                  ${pt.notes ? `<span style="color:var(--text-muted); font-size:12px;">— ${escapeHtml(pt.notes)}</span>` : ''}
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  ${badge}
+                  ${!ok ? `<button class="btn nova-accent sm" title="Найти аналоги" onclick="searchMissingPartAndOpenCad(${i})">Найти</button>` : ''}
+                  <button class="btn sm danger" onclick="removeProjectPart(${i})">×</button>
+                </div>
+              </div>
+            `;
+          }).join('')
+        : '<div style="color:var(--text-muted);font-size:13px;">Список деталей пуст.</div>';
+
+      detail.innerHTML = `
+        <div class="card" style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
+          <div>
+            <h3>${escapeHtml(p.name || p.slug)}</h3>
+            <p style="color:var(--text-secondary);font-size:13px;">${escapeHtml(p.brief || 'Без описания')}</p>
+          </div>
+          <button class="btn sm danger" onclick="uiDeleteProject()">Удалить проект</button>
+        </div>
+
+        <div class="card">
+          <h3>Этапы</h3>
+          ${phasesHtml}
+          <div class="toolbar" style="margin-top:10px;">
+            <input id="proj-add-phase" type="text" placeholder="Новый этап..." style="flex:1;" />
+            <button class="btn sm primary" onclick="uiAddPhase()">+ Этап</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Спецификация деталей (BOM)</h3>
+          ${partsHtml}
+          <div class="toolbar" style="margin-top:10px;">
+            <input id="proj-add-part-name" type="text" placeholder="Название детали" style="flex:1;" />
+            <input id="proj-add-part-qty" type="number" value="1" min="1" style="width:76px;" />
+            <input id="proj-add-part-notes" type="text" placeholder="Примечание" />
+            <button class="btn sm primary" onclick="uiAddPart()">+ Деталь</button>
+          </div>
+        </div>
+      `;
+    }
+
+    async function searchMissingPartAndOpenCad(partIdx) {
+      const proj = getActiveProject();
+      const pt = proj?.parts?.[partIdx];
+      if (!pt) return;
+      openAnalogsFromMap();
+      setTimeout(() => {
+        document.getElementById('analog-part').value = pt.name || '';
+        document.getElementById('analog-specs').value = pt.notes || '';
+        searchAnalogsLive();
+      }, 150);
+    }
+
+    async function uiCreateProject() {
+      const name = document.getElementById('proj-new-name').value.trim();
+      if (!name) return showToast('Введи название проекта', 'error');
+      try {
+        await apiRequest('/api/projects', {
+          method: 'POST',
+          body: JSON.stringify({
+            name,
+            brief: document.getElementById('proj-new-brief').value.trim(),
+            phases: document.getElementById('proj-new-phases').value.trim(),
+            parts: document.getElementById('proj-new-parts').value.trim(),
+          }),
+        });
+        document.getElementById('proj-new-name').value = '';
+        document.getElementById('proj-new-brief').value = '';
+        document.getElementById('proj-new-phases').value = '';
+        document.getElementById('proj-new-parts').value = '';
+        showToast('Проект создан', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function uiDeleteProject() {
+      if (!selectedProjectSlug) return;
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}`, { method: 'DELETE' });
+        selectedProjectSlug = null;
+        showToast('Проект удалён', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function togglePhase(phaseNumber, done) {
+      const proj = getActiveProject();
+      if (!proj) return;
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(proj.slug)}/phase`, {
+          method: 'POST',
+          body: JSON.stringify({ phase_number: phaseNumber, done }),
+        });
+        if (done) triggerSupernovaBurst();
+        await loadMindMapData();
+        if (activeScreen === 'projects') await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+        await loadMindMapData();
+        if (activeScreen === 'projects') await loadProjects();
+      }
+    }
+
+    async function uiAddPhase() {
+      if (!selectedProjectSlug) return;
+      const title = document.getElementById('proj-add-phase').value.trim();
+      if (!title) return;
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/phase`, {
+          method: 'POST',
+          body: JSON.stringify({ phase_number: 0, new_phase_title: title }),
+        });
+        showToast('Этап добавлен', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function uiAddPart() {
+      if (!selectedProjectSlug) return;
+      const part_name = document.getElementById('proj-add-part-name').value.trim();
+      if (!part_name) return showToast('Укажи название детали', 'error');
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/part`, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'add',
+            part_name,
+            quantity: Number(document.getElementById('proj-add-part-qty').value || 1),
+            notes: document.getElementById('proj-add-part-notes').value.trim(),
+          }),
+        });
+        showToast('Деталь добавлена в проект', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function removeProjectPart(partIdx) {
+      const p = projectsCache.find((x) => x.slug === selectedProjectSlug);
+      const pt = p?.parts?.[partIdx];
+      if (!p || !pt) return;
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(p.slug)}/part`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'remove', part_name: pt.name, quantity: 1 }),
+        });
+        showToast('Деталь удалена из проекта', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    /* ============================================================
+       9. ИНВЕНТАРЬ
+       ============================================================ */
+    async function loadInventory() {
+      const data = await apiRequest('/api/inventory');
+      inventoryCache = data.items || data || [];
+      if (activeScreen === 'inventory') renderInventory();
+      renderMindMapNodes();
+    }
+
+    function renderInventory() {
+      const q = (document.getElementById('inv-search')?.value || '').toLowerCase();
+      const tbody = document.getElementById('inv-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const rows = inventoryCache
+        .map((it, idx) => ({ it, idx }))
+        .filter(({ it }) =>
+          (it.name || '').toLowerCase().includes(q) ||
+          (it.location || '').toLowerCase().includes(q) ||
+          (it.notes || '').toLowerCase().includes(q)
+        );
+
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="color:var(--text-muted);text-align:center;">Записей нет</td></tr>';
+        return;
+      }
+
+      rows.forEach(({ it, idx }) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td><strong>${escapeHtml(it.name || '')}</strong></td>
+          <td>
+            <button class="btn sm" onclick="stepInventory(${idx}, -1)">-</button>
+            <span style="margin:0 8px;">${Number(it.quantity || 0)} шт.</span>
+            <button class="btn sm" onclick="stepInventory(${idx}, 1)">+</button>
+          </td>
+          <td style="color:var(--text-secondary)">${escapeHtml(it.location || '—')}</td>
+          <td style="color:var(--text-secondary)">${escapeHtml(it.notes || '')}</td>
+          <td><button class="btn sm danger" onclick="deleteInventory(${idx})">×</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function uiAddInventory() {
+      const name = document.getElementById('inv-new-name').value.trim();
+      if (!name) return showToast('Укажи название детали', 'error');
+      try {
+        await apiRequest('/api/inventory', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'add',
+            item_name: name,
+            quantity: Number(document.getElementById('inv-new-qty').value || 1),
+            location: document.getElementById('inv-new-loc').value.trim(),
+            notes: document.getElementById('inv-new-notes').value.trim(),
+          }),
+        });
+        document.getElementById('inv-new-name').value = '';
+        document.getElementById('inv-new-notes').value = '';
+        showToast('Сохранено в инвентаре', 'ok');
+        await loadInventory();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function stepInventory(idx, delta) {
+      const it = inventoryCache[idx];
+      if (!it) return;
+      const nextQty = Math.max(0, Number(it.quantity || 0) + delta);
+      try {
+        await apiRequest('/api/inventory', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'set',
+            item_name: it.name,
+            quantity: nextQty,
+            location: it.location || '',
+            notes: it.notes || '',
+          }),
+        });
+        await loadInventory();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function deleteInventory(idx) {
+      const it = inventoryCache[idx];
+      if (!it) return;
+      try {
+        await apiRequest('/api/inventory', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'remove', item_name: it.name, quantity: 0 }),
+        });
+        showToast('Удалено из инвентаря', 'ok');
+        await loadInventory();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    /* ============================================================
+       10. 3D И АНАЛОГИ (KASPI + OZON + СОРТИРОВКА)
+       ============================================================ */
+    async function loadProjectsForSelect() {
+      const sel = document.getElementById('cad-project');
+      try {
+        const data = await apiRequest('/api/projects');
+        const list = data.projects || data || [];
+        sel.innerHTML = '<option value="_general">Общая папка (_general)</option>';
+        list.forEach((p) => {
+          const opt = document.createElement('option');
+          opt.value = p.slug;
+          opt.textContent = p.name || p.slug;
+          if (p.slug === selectedProjectSlug) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      } catch (_) {}
+    }
+
+    async function loadModels() {
+      const listEl = document.getElementById('models-list');
+      try {
+        const data = await apiRequest('/api/models');
+        modelsCache = data.models || [];
+        renderModelsList();
+        renderMindMapNodes();
+        if (!activeModel && !isParametricPreview) {
+          if (modelsCache.length) {
+            selectModel(0);
+          } else {
+            onCadParamChange(true);
+          }
+        }
+      } catch (err) {
+        listEl.innerHTML = `<div style="color:var(--danger);font-size:12px;">${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    function renderModelsList() {
+      const listEl = document.getElementById('models-list');
+      listEl.innerHTML = '';
+      if (!modelsCache.length) {
+        listEl.innerHTML = '<div style="color:var(--text-muted);font-size:12px;">Моделей пока нет — собери первую выше.</div>';
+        return;
+      }
+      modelsCache.forEach((m, idx) => {
+        const isAct = activeModel && activeModel.filename === m.filename && activeModel.project_slug === m.project_slug;
+        const row = document.createElement('div');
+        row.className = 'model-row' + (isAct ? ' active' : '');
+
+        const info = document.createElement('div');
+        info.className = 'model-info';
+        info.onclick = () => selectModel(idx);
+        info.innerHTML = `
+          <div class="model-name">${escapeHtml(m.filename)}</div>
+          <div class="model-meta">${escapeHtml(m.project_slug)} • ${m.size_kb ?? ''} КБ</div>
+        `;
+
+        const actions = document.createElement('div');
+        actions.className = 'model-actions';
+
+        const bambuBtn = document.createElement('button');
+        bambuBtn.className = 'btn bambu sm';
+        bambuBtn.textContent = 'Bambu';
+        bambuBtn.title = 'Открыть в Bambu Studio';
+        bambuBtn.onclick = () => openModelInBambu(m.project_slug, m.filename);
+
+        actions.appendChild(bambuBtn);
+        row.append(info, actions);
+        listEl.appendChild(row);
+      });
+    }
+
+    function getCadFormParams() {
+      return {
+        name: document.getElementById('cad-name')?.value.trim() || 'detail',
+        project_slug: document.getElementById('cad-project')?.value || '_general',
+        shape: document.getElementById('cad-shape')?.value || 'enclosure',
+        width: Number(document.getElementById('cad-w')?.value || 60),
+        depth: Number(document.getElementById('cad-d')?.value || 40),
+        height: Number(document.getElementById('cad-h')?.value || 25),
+        wall: Number(document.getElementById('cad-wall')?.value || 2.5),
+      };
+    }
+
+    function onCadParamChange(forceFit = false) {
+      const params = getCadFormParams();
+      isParametricPreview = true;
+      activeModel = null;
+      document.getElementById('viewer-status').textContent = `Живой предпросмотр: ${params.name}.stl`;
+      document.getElementById('btn-open-bambu-current').disabled = true;
+      window.nova3D?.updateParametricPreview(params, forceFit);
+      renderModelsList();
+    }
+
+    function selectModel(idx) {
+      const m = modelsCache[idx];
+      if (!m) return;
+      activeModel = m;
+      isParametricPreview = false;
+      document.getElementById('viewer-status').textContent = `${m.project_slug} / ${m.filename}`;
+      document.getElementById('btn-open-bambu-current').disabled = false;
+      if (window.nova3D) {
+        window.nova3D.loadModelUrl(m.url + (m.url.includes('?') ? '&' : '?') + 't=' + Date.now(), m.filename);
+      } else {
+        showToast('3D-вьювер ещё инициализируется...', 'error');
+      }
+      renderModelsList();
+    }
+
+    async function downloadCurrentModel() {
+      const params = getCadFormParams();
+      const targetFilename = (!isParametricPreview && activeModel)
+        ? activeModel.filename
+        : `${params.name}.stl`;
+
+      // 1. Сразу скачиваем текущую 3D-модель с экрана в формате .stl
+      const exported = window.nova3D?.exportCurrentSTL(targetFilename);
+      if (exported) {
+        showToast('Скачиваю 3D-модель: ' + targetFilename, 'ok');
+      } else {
+        showToast('Сначала выбери или задай параметры модели', 'error');
+        return;
+      }
+
+      // 2. Если это параметрический предпросмотр — параллельно сохраняем копию на сервер (для Bambu Studio и Mind-Map)
+      if (isParametricPreview) {
+        try {
+          const res = await apiRequest('/api/models/generate', {
+            method: 'POST',
+            body: JSON.stringify(params),
+          });
+          await loadModels();
+          const foundIdx = modelsCache.findIndex(
+            (m) => m.filename === res.filename && m.project_slug === res.project_slug
+          );
+          if (foundIdx >= 0) {
+            activeModel = modelsCache[foundIdx];
+            isParametricPreview = false;
+            document.getElementById('viewer-status').textContent = `${activeModel.project_slug} / ${activeModel.filename}`;
+            document.getElementById('btn-open-bambu-current').disabled = false;
+            renderModelsList();
+          }
+        } catch (_) {
+          // Файл уже скачан в браузер, даже если сервер временно недоступен
+        }
+      }
+    }
+
+    async function openModelInBambu(project_slug, filename) {
+      try {
+        const res = await apiRequest('/api/models/open-bambu', {
+          method: 'POST',
+          body: JSON.stringify({ project_slug, filename }),
+        });
+        showToast(res.message || 'Открыто в Bambu Studio', 'ok');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function openCurrentInBambu() {
+      if (!activeModel) return;
+      openModelInBambu(activeModel.project_slug, activeModel.filename);
+    }
+
+    async function openActiveFolder() {
+      const slug = activeModel?.project_slug || document.getElementById('cad-project').value || '_general';
+      try {
+        await apiRequest('/api/models/open-folder', {
+          method: 'POST',
+          body: JSON.stringify({ project_slug: slug }),
+        });
+        showToast('Открыта папка моделей', 'ok');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function safeExternalUrl(url) {
+      try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '#';
+      } catch (_) {
+        return '#';
+      }
+    }
+
+    function findAnalogs() {
+      const part = document.getElementById('analog-part').value.trim();
+      const specs = document.getElementById('analog-specs').value.trim();
+      const box = document.getElementById('analog-links');
+      if (!part) return showToast('Введи название детали', 'error');
+
+      const q = encodeURIComponent((part + ' ' + specs).trim());
+      const qGoogle = encodeURIComponent((part + ' ' + specs + ' купить').trim());
+
+      const stores = [
+        { name: 'Kaspi', url: `https://kaspi.kz/shop/search/?text=${q}` },
+        { name: 'Ozon', url: `https://www.ozon.ru/search/?text=${q}` },
+        { name: 'Wildberries', url: `https://www.wildberries.kz/catalog/0/search.aspx?search=${q}` },
+        { name: 'AliExpress', url: `https://aliexpress.ru/wholesale?SearchText=${q}` },
+        { name: 'Google', url: `https://www.google.com/search?q=${qGoogle}` },
+      ];
+
+      box.innerHTML = '';
+      stores.forEach((s) => {
+        const a = document.createElement('a');
+        a.className = 'store-chip';
+        a.href = safeExternalUrl(s.url);
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = s.name + ' ↗';
+        box.appendChild(a);
+      });
+    }
+
+    function renderOfferCard(item, tagText = '', extraClass = '') {
+      const a = document.createElement('a');
+      a.className = 'offer-card ' + extraClass;
+      a.href = safeExternalUrl(item.url);
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+
+      const tagHtml = tagText
+        ? `<span class="badge ${extraClass === 'best' ? 'ok' : ''}">${escapeHtml(tagText)}</span>`
+        : '';
+
+      const priceStr = item.price
+        ? `${Number(item.price).toLocaleString('ru-RU')} ${escapeHtml(item.currency || '₸')}`
+        : 'Цена на сайте';
+
+      a.innerHTML = `
+        <div class="offer-top">
+          <span style="color:var(--text-muted);">${escapeHtml(item.store)}${item.rating ? ' • ★ ' + escapeHtml(item.rating) : ''}</span>
+          ${tagHtml}
+        </div>
+        <div class="offer-title">${escapeHtml(item.title)}</div>
+        <div class="offer-meta">
+          <span class="offer-price">${priceStr}</span>
+          <span>${escapeHtml(item.delivery_text || '')}</span>
+        </div>
+      `;
+      return a;
+    }
+
+    function renderAnalogsFromCache() {
+      const resBox = document.getElementById('analog-results');
+      if (!resBox || !lastAnalogsData) return;
+
+      const data = lastAnalogsData;
+      const sortMode = document.getElementById('analog-sort')?.value || 'price';
+      resBox.innerHTML = '';
+
+      const best = data.best_price || null;
+      const fast = data.fastest_delivery || null;
+
+      if (sortMode === 'delivery') {
+        if (fast) resBox.appendChild(renderOfferCard(fast, 'Самое быстрое', 'fast'));
+        if (best && (!fast || best.url !== fast.url)) {
+          resBox.appendChild(renderOfferCard(best, 'Самое выгодное', 'best'));
+        }
+      } else {
+        if (best) resBox.appendChild(renderOfferCard(best, 'Самое выгодное', 'best'));
+        if (fast && (!best || fast.url !== best.url)) {
+          resBox.appendChild(renderOfferCard(fast, 'Самое быстрое', 'fast'));
+        }
+      }
+
+      const highlighted = new Set([best?.url, fast?.url]);
+      const rest = (data.items || []).filter((it) => !highlighted.has(it.url)).slice();
+
+      if (sortMode === 'delivery') {
+        rest.sort((a, b) => {
+          const da = Number.isFinite(Number(a.delivery_days)) ? Number(a.delivery_days) : 9999;
+          const db = Number.isFinite(Number(b.delivery_days)) ? Number(b.delivery_days) : 9999;
+          if (da !== db) return da - db;
+          return (Number(a.price) || Infinity) - (Number(b.price) || Infinity);
+        });
+      } else {
+        rest.sort((a, b) => (Number(a.price) || Infinity) - (Number(b.price) || Infinity));
+      }
+
+      rest.slice(0, 6).forEach((it) => resBox.appendChild(renderOfferCard(it)));
+
+      if (!(data.items || []).length) {
+        resBox.innerHTML = '<div style="color:var(--text-muted);font-size:12px;margin-top:10px;">Карточки автоматически не извлеклись — открой площадки кнопками ниже.</div>';
+      }
+
+      (data.warnings || []).forEach((w) => {
+        const wEl = document.createElement('div');
+        wEl.className = 'offer-warn';
+        wEl.textContent = w;
+        resBox.appendChild(wEl);
+      });
+    }
+
+    async function searchAnalogsLive() {
+      const part = document.getElementById('analog-part').value.trim();
+      const specs = document.getElementById('analog-specs').value.trim();
+      const project_slug = document.getElementById('cad-project')?.value || selectedProjectSlug || '_general';
+      const btn = document.getElementById('analog-search-btn');
+      const resBox = document.getElementById('analog-results');
+      const linksBox = document.getElementById('analog-links');
+
+      if (!part) return showToast('Введи название детали', 'error');
+
+      const startedAt = Date.now();
+      btn.disabled = true;
+      btn.textContent = 'Ищу на Kaspi и Ozon... (0.0с)';
+      resBox.innerHTML = '<div style="color:var(--text-muted);font-size:12px;margin-top:10px;">Загружаю выдачу Kaspi и Ozon (5–15 сек)...</div>';
+      findAnalogs();
+
+      const timer = setInterval(() => {
+        const sec = ((Date.now() - startedAt) / 1000).toFixed(1);
+        btn.textContent = `Ищу на Kaspi и Ozon... (${sec}с)`;
+      }, 200);
+
+      try {
+        const data = await apiRequest('/api/analogs/search', {
+          method: 'POST',
+          body: JSON.stringify({ part_name: part, specs, project_slug }),
+        });
+
+        lastAnalogsData = data;
+        renderAnalogsFromCache();
+        renderMindMapAnalogs();
+
+        if (Array.isArray(data.store_links) && data.store_links.length) {
+          linksBox.innerHTML = '';
+          data.store_links.forEach((s) => {
+            const a = document.createElement('a');
+            a.className = 'store-chip';
+            a.href = safeExternalUrl(s.url);
+            a.target = '_blank';
+            a.rel = 'noopener noreferrer';
+            a.textContent = s.name + ' ↗';
+            linksBox.appendChild(a);
+          });
+        }
+      } catch (e) {
+        resBox.innerHTML = `<div style="color:var(--danger);font-size:12px;margin-top:10px;">${escapeHtml(e.message)}</div>`;
+      } finally {
+        clearInterval(timer);
+        btn.disabled = false;
+        btn.textContent = 'Сравнить цены и доставку';
+      }
+    }
+
+    /* ============================================================
+       11. ВЫДВИЖНАЯ ПАНЕЛЬ (ЗАМЕТКИ / НАПОМИНАНИЯ / СТАТУС)
+       ============================================================ */
+    async function openDrawer(mode, silent = false) {
+      const drawer = document.getElementById('side-drawer');
+      if (!silent && activeDrawer === mode && drawer.classList.contains('open')) {
+        closeDrawer();
+        return;
+      }
+
+      activeDrawer = mode;
+      const title = document.getElementById('drawer-title');
+      const body = document.getElementById('drawer-body');
+      drawer.classList.add('open');
+      drawer.removeAttribute('inert');
+      if (!silent) body.innerHTML = '<div style="color:var(--text-muted);font-size:13px;">Загрузка...</div>';
+
+      try {
+        if (mode === 'notes') {
+          title.textContent = 'Заметки';
+          const data = await apiRequest('/api/notes');
+          notesCache = data.notes || [];
+          renderNotesDrawer();
+          renderMindMapNodes();
+        } else if (mode === 'reminders') {
+          title.textContent = 'Напоминания';
+          const data = await apiRequest('/api/reminders');
+          remindersCache = data.reminders || [];
+          renderRemindersDrawer();
+          renderMindMapNodes();
+        } else if (mode === 'status') {
+          title.textContent = 'Статус системы';
+          const data = await apiRequest('/api/status');
+          statusSummaryLine = String(data.status || '').replace(/\s+/g, ' ').trim().slice(0, 74);
+          body.innerHTML = `<div class="card"><pre style="white-space:pre-wrap;font-size:13px;line-height:1.6;">${escapeHtml(data.status || JSON.stringify(data, null, 2))}</pre></div>`;
+          renderMindMapNodes();
+        }
+      } catch (e) {
+        body.innerHTML = `<div style="color:var(--danger);font-size:13px;">${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    function closeDrawer() {
+      activeDrawer = null;
+      const drawer = document.getElementById('side-drawer');
+      drawer.classList.remove('open');
+      drawer.setAttribute('inert', '');
+    }
+
+    function renderNotesDrawer() {
+      const body = document.getElementById('drawer-body');
+      const listHtml = notesCache.length
+        ? notesCache.map((n, i) => `
+            <div class="card" style="padding:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <strong>${escapeHtml(n.filename || '')}</strong>
+                <button class="btn sm danger" onclick="deleteNote(${i})">×</button>
+              </div>
+              <div style="color:var(--text-secondary); font-size:12px; margin-top:6px; white-space:pre-wrap;">${escapeHtml(n.content || '')}</div>
+            </div>
+          `).join('')
+        : '<div style="color:var(--text-muted);font-size:13px;">Заметок пока нет.</div>';
+
+      body.innerHTML = `
+        <div class="card" style="padding:12px; display:flex; flex-direction:column; gap:8px;">
+          <input id="note-name-inp" type="text" placeholder="Имя заметки (напр. идеи)" />
+          <textarea id="note-text-inp" rows="4" placeholder="Текст заметки..."></textarea>
+          <button class="btn primary sm" onclick="saveNote()">Сохранить заметку</button>
+        </div>
+        ${listHtml}
+      `;
+    }
+
+    async function saveNote() {
+      const filename = document.getElementById('note-name-inp').value.trim();
+      const content = document.getElementById('note-text-inp').value;
+      if (!filename) return showToast('Укажи имя заметки', 'error');
+      try {
+        await apiRequest('/api/notes', {
+          method: 'POST',
+          body: JSON.stringify({ filename, content }),
+        });
+        showToast('Заметка сохранена', 'ok');
+        await openDrawer('notes', true);
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function deleteNote(idx) {
+      const n = notesCache[idx];
+      if (!n) return;
+      try {
+        await apiRequest(`/api/notes/${encodeURIComponent(n.filename)}`, { method: 'DELETE' });
+        showToast('Заметка удалена', 'ok');
+        await openDrawer('notes', true);
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function renderRemindersDrawer() {
+      const body = document.getElementById('drawer-body');
+      const listHtml = remindersCache.length
+        ? remindersCache.map((r, i) => `
+            <div class="card" style="padding:12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <div>
+                <div style="font-size:12px; color:var(--text-muted);">${escapeHtml(r.due_at || '')}</div>
+                <div style="font-size:13px; margin-top:2px;">${escapeHtml(r.text || '')}</div>
+              </div>
+              <button class="btn sm danger" onclick="deleteReminderByIdx(${i})">×</button>
+            </div>
+          `).join('')
+        : '<div style="color:var(--text-muted);font-size:13px;">Активных напоминаний нет.</div>';
+
+      body.innerHTML = `
+        <div class="card" style="padding:12px; display:flex; flex-direction:column; gap:8px;">
+          <input id="rem-text-inp" type="text" placeholder="О чём напомнить?" />
+          <div style="display:flex; gap:8px;">
+            <input id="rem-min-inp" type="number" min="1" placeholder="Через мин" style="width:110px;" />
+            <input id="rem-time-inp" type="text" placeholder="или ЧЧ:ММ" style="flex:1;" />
+          </div>
+          <button class="btn primary sm" onclick="addReminder()">Добавить напоминание</button>
+        </div>
+        ${listHtml}
+      `;
+    }
+
+    async function addReminder() {
+      const text = document.getElementById('rem-text-inp').value.trim();
+      const minutes = Number(document.getElementById('rem-min-inp').value || 0);
+      const time_hhmm = document.getElementById('rem-time-inp').value.trim();
+      if (!text) return showToast('Введи текст напоминания', 'error');
+      if (!minutes && !time_hhmm) return showToast('Укажи минуты или время ЧЧ:ММ', 'error');
+      try {
+        await apiRequest('/api/reminders', {
+          method: 'POST',
+          body: JSON.stringify({ text, minutes, time_hhmm }),
+        });
+        showToast('Напоминание добавлено', 'ok');
+        await openDrawer('reminders', true);
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function deleteReminderByIdx(idx) {
+      const r = remindersCache[idx];
+      if (!r || !r.id) return;
+      try {
+        await apiRequest(`/api/reminders/${encodeURIComponent(r.id)}`, { method: 'DELETE' });
+        showToast('Напоминание удалено', 'ok');
+        await openDrawer('reminders', true);
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    /* ============================================================
+       12. ИНИЦИАЛИЗАЦИЯ
+       ============================================================ */
+    initMindMapDrag();
+    initNodeHoverHighlight();
+    applySavedNodeOffsets();
+    applyUiMode(uiMode, false);
+    loadMindMapData();
+    pollState();
+  </script>
+</body>
+</html>
