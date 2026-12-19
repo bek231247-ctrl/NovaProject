@@ -37,6 +37,11 @@ ELEVENLABS_VOICE_ID = "Gubgw9l4dtIoQA9YZHgx"  # Brian
 ELEVENLABS_MODEL_ID = "eleven_flash_v2_5"     # быстрая модель (RU+EN, в 2 раза дешевле по кредитам)
 ASSISTANT_NAME = "Nova"
 MODEL_NAME = "qwen3:8b"
+MODEL_CONTEXT_TOKENS = 8192
+OLLAMA_TIMEOUT_SECONDS = 300    # с запасом на холодную загрузку модели
+MAX_TOOL_ROUNDS = 5             # сколько раз подряд модель может вызвать инструменты
+MAX_HISTORY_CHARS = 10000       # сколько прошлой беседы помнит модель (видимый чат не режется)
+MAX_TOOL_RESULT_CHARS = 4000
 HOME_DIR = Path.home()
 NOTES_DIR = HOME_DIR / "NovaNotes"
 NOTES_DIR.mkdir(parents=True, exist_ok=True)
@@ -1865,19 +1870,61 @@ SYSTEM_PROMPT = (
 ollama_messages: List[Any] = [{"role": "system", "content": SYSTEM_PROMPT}]
 
 
+ollama_client = ollama.Client(timeout=OLLAMA_TIMEOUT_SECONDS)
+
+
+def _message_size(msg: Any) -> int:
+    tool_calls = msg.get("tool_calls")
+    return len(msg.get("content") or "") + (len(str(tool_calls)) if tool_calls else 0)
+
+
+def trim_history(messages: List[Any]) -> None:
+    """Убирает самые старые реплики целиком: вопрос, вызовы инструментов и ответ вместе."""
+    starts = [i for i, m in enumerate(messages) if m.get("role") == "user"]
+    if not starts:
+        return
+    total = 0
+    keep_from = len(messages)
+    for start, end in reversed(list(zip(starts, starts[1:] + [len(messages)]))):
+        total += sum(_message_size(m) for m in messages[start:end])
+        if total > MAX_HISTORY_CHARS:
+            break
+        keep_from = start
+    del messages[starts[0]:keep_from]
+
+
+def _clip_for_model(text: str) -> str:
+    if len(text) <= MAX_TOOL_RESULT_CHARS:
+        return text
+    return text[:MAX_TOOL_RESULT_CHARS] + "\n[Дальше обрезано: текст слишком длинный]"
+
+
+def run_tool(func_name: str, func_args: Dict[str, Any]) -> str:
+    """Выполняет инструмент. Ошибка возвращается текстом, чтобы модель могла её объяснить."""
+    func = AVAILABLE_TOOLS.get(func_name)
+    if not func:
+        return f"Ошибка: неизвестная функция {func_name}"
+    try:
+        return str(func(**func_args))
+    except TypeError as e:
+        return f"Ошибка аргументов при вызове {func_name}: {e}"
+    except Exception as e:
+        return f"Ошибка при выполнении {func_name}: {e}"
+
+
 def call_ollama_chat(messages: List[Any], use_tools: bool = True):
     kwargs: Dict[str, Any] = {
         "model": MODEL_NAME,
         "messages": messages,
-        "options": {"temperature": 0.2},
+        "options": {"temperature": 0.2, "num_ctx": MODEL_CONTEXT_TOKENS},
     }
     if use_tools:
         kwargs["tools"] = list(AVAILABLE_TOOLS.values())
 
     try:
-        return ollama.chat(**kwargs, think=False)
+        return ollama_client.chat(**kwargs, think=False)
     except TypeError:
-        return ollama.chat(**kwargs)
+        return ollama_client.chat(**kwargs)
 
 
 def fallback_tool_from_text(user_text: str) -> Optional[Tuple[str, Dict[str, Any]]]:
@@ -1894,9 +1941,9 @@ def fallback_tool_from_text(user_text: str) -> Optional[Tuple[str, Dict[str, Any
         ).strip()
         return "open_file", {"file_path": raw_target}
 
-    m_find = re.match(r"^(?:найди|поищи)\s+(?:файл\s+)?(.+)$", cleaned, flags=re.IGNORECASE)
+    m_find = re.match(r"^(?:найди|поищи)\s+(файлы?\s+)?(.+)$", cleaned, flags=re.IGNORECASE)
     if m_find:
-        query = m_find.group(1).strip()
+        query = m_find.group(2).strip()
         folder = ""
         folder_patterns = [
             (r"\s+на\s+рабочем\s+столе$", "desktop"),
@@ -1910,7 +1957,8 @@ def fallback_tool_from_text(user_text: str) -> Optional[Tuple[str, Dict[str, Any
                 folder = folder_code
                 query = re.sub(pattern, "", query, flags=re.IGNORECASE).strip()
                 break
-        if query:
+        # Без слова «файл» или папки это может быть поиск товара или сайта, а не файла
+        if query and (m_find.group(1) or folder):
             return "search_files", {"query": query, "folder": folder}
 
     return None
@@ -1951,6 +1999,7 @@ def process_chat_worker(user_text: str, speak_reply: bool) -> None:
     """Обрабатывает запрос в фоновом потоке, не блокируя FastAPI."""
     global voice_interaction_active
     voice_interaction_active = speak_reply
+    trim_history(ollama_messages)
     prev_len = len(ollama_messages)
 
     try:
@@ -1958,51 +2007,42 @@ def process_chat_worker(user_text: str, speak_reply: bool) -> None:
             app_state["status_text"] = "Думаю..."
 
         ollama_messages.append({"role": "user", "content": user_text})
-        response = call_ollama_chat(ollama_messages, use_tools=True)
-        assistant_msg = response.message
-        tool_calls = list(assistant_msg.tool_calls or [])
+        reply_text = ""
+        done_calls: Dict[str, str] = {}
 
-        if not tool_calls:
-            fb = fallback_tool_from_text(user_text)
-            if fb:
-                fb_name, fb_args = fb
-                result = AVAILABLE_TOOLS[fb_name](**fb_args)
-                reply_text = str(result)
-                ollama_messages.append({"role": "assistant", "content": reply_text})
-                deliver_reply_synced(reply_text, speak_reply)
-                return
+        for round_no in range(MAX_TOOL_ROUNDS):
+            assistant_msg = call_ollama_chat(ollama_messages, use_tools=True).message
+            tool_calls = list(assistant_msg.tool_calls or [])
 
-        ollama_messages.append(assistant_msg)
+            if not tool_calls:
+                fb = fallback_tool_from_text(user_text) if round_no == 0 else None
+                if fb:
+                    reply_text = run_tool(*fb)
+                    ollama_messages.append({"role": "assistant", "content": reply_text})
+                else:
+                    ollama_messages.append(assistant_msg)
+                    reply_text = (assistant_msg.content or "").strip() or ("Готово." if done_calls else "Нет ответа.")
+                break
 
-        if tool_calls:
+            ollama_messages.append(assistant_msg)
             for tool_call in tool_calls:
                 func_name = tool_call.function.name
-                func_args = tool_call.function.arguments or {}
-                func = AVAILABLE_TOOLS.get(func_name)
-
-                if func:
-                    try:
-                        result = func(**func_args)
-                    except TypeError as e:
-                        result = f"Ошибка аргументов при вызове {func_name}: {e}"
+                func_args = dict(tool_call.function.arguments or {})
+                call_key = json.dumps([func_name, func_args], ensure_ascii=False, sort_keys=True, default=str)
+                if call_key in done_calls:
+                    result = f"Это уже сделано в ответ на этот запрос, результат: {done_calls[call_key]}"
                 else:
-                    result = f"Ошибка: неизвестная функция {func_name}"
-
+                    result = run_tool(func_name, func_args)
+                    done_calls[call_key] = result
                 ollama_messages.append(
-                    {
-                        "role": "tool",
-                        "tool_name": func_name,
-                        "content": str(result),
-                    }
+                    {"role": "tool", "tool_name": func_name, "content": _clip_for_model(result)}
                 )
-
             with state_lock:
                 app_state["status_text"] = "Формирую ответ..."
-            follow_up = call_ollama_chat(ollama_messages, use_tools=False)
-            ollama_messages.append(follow_up.message)
-            reply_text = (follow_up.message.content or "").strip() or "Готово."
         else:
-            reply_text = (assistant_msg.content or "").strip() or "Нет ответа."
+            final_msg = call_ollama_chat(ollama_messages, use_tools=False).message
+            ollama_messages.append(final_msg)
+            reply_text = (final_msg.content or "").strip() or "Готово."
 
         deliver_reply_synced(reply_text, speak_reply)
 
