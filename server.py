@@ -19,9 +19,10 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import ollama
 import psutil
 import uvicorn
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from marketplace_search import search_marketplaces
 
@@ -42,6 +43,7 @@ NOTES_DIR.mkdir(parents=True, exist_ok=True)
 PROJECTS_DIR = HOME_DIR / "NovaProjects"
 PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
 INVENTORY_FILE = PROJECTS_DIR / "inventory.json"
+REMINDERS_FILE = PROJECTS_DIR / "reminders.json"
 BASE_DIR = Path(__file__).resolve().parent
 
 MIC_SAMPLE_RATE = 16000
@@ -643,22 +645,102 @@ def find_bambu_studio_path() -> Optional[str]:
 
 
 def show_windows_toast(title: str, message: str) -> None:
-    safe_title = title.replace("'", "''")
-    safe_msg = message.replace("'", "''")
+    """Показывает окно Windows. Текст идёт через окружение, чтобы он не мог стать кодом PowerShell."""
     ps_script = (
         "Add-Type -AssemblyName System.Windows.Forms; "
-        f"[System.Windows.Forms.MessageBox]::Show('{safe_msg}', '{safe_title}', "
+        "[System.Windows.Forms.MessageBox]::Show($env:NOVA_TOAST_TEXT, $env:NOVA_TOAST_TITLE, "
         "[System.Windows.Forms.MessageBoxButtons]::OK, "
         "[System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null"
     )
+    env = os.environ.copy()
+    env["NOVA_TOAST_TITLE"] = title.replace("\x00", "")
+    env["NOVA_TOAST_TEXT"] = message.replace("\x00", "")
     try:
         subprocess.Popen(
-            ["powershell", "-WindowStyle", "Hidden", "-Command", ps_script],
+            ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps_script],
+            env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
     except Exception:
         pass
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Пишет файл через временный соседний, чтобы сбой не оставил половину данных."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.remove(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def _load_json_list(path: Path, label: str) -> List[Any]:
+    """Читает список из JSON. Битый файл откладывает копией и сообщает об этом в чат."""
+    if not path.exists():
+        return []
+    raw = path.read_bytes()
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+        if not isinstance(data, list):
+            raise ValueError("ожидался список")
+        return data
+    except ValueError as e:
+        backup = path.with_name(f"{path.stem}.broken-{datetime.now():%Y%m%d-%H%M%S-%f}{path.suffix}")
+        os.replace(path, backup)
+        add_chat_message(
+            "assistant",
+            f"Файл «{path.name}» ({label}) повреждён: {e}. Я отложил его как «{backup.name}» и начал новый список.",
+        )
+        return []
+
+
+def _save_reminders_unlocked() -> None:
+    _atomic_write_text(
+        REMINDERS_FILE,
+        json.dumps(
+            [{**item, "due_at": item["due_at"].isoformat()} for item in active_reminders],
+            ensure_ascii=False,
+            indent=2,
+        ),
+    )
+
+
+def load_reminders() -> None:
+    """Восстанавливает напоминания после перезапуска. Просроченные сработают сразу."""
+    with reminders_lock:
+        restored: List[Dict[str, Any]] = []
+        for item in _load_json_list(REMINDERS_FILE, "напоминания"):
+            try:
+                restored.append(
+                    {
+                        "id": str(item["id"]),
+                        "due_at": datetime.fromisoformat(item["due_at"]),
+                        "text": str(item["text"]),
+                    }
+                )
+            except (KeyError, TypeError, ValueError):
+                continue
+        active_reminders[:] = restored
+
+
+def _add_reminder(text: str, due_at: datetime) -> str:
+    rem_id = str(uuid.uuid4())
+    with reminders_lock:
+        active_reminders.append({"id": rem_id, "due_at": due_at, "text": text})
+        try:
+            _save_reminders_unlocked()
+        except OSError:
+            active_reminders.pop()
+            raise
+    return rem_id
 
 
 def reminder_watcher_loop() -> None:
@@ -674,9 +756,15 @@ def reminder_watcher_loop() -> None:
                 else:
                     remaining.append(item)
             active_reminders[:] = remaining
+            if due_items:
+                try:
+                    _save_reminders_unlocked()
+                except OSError as e:
+                    print(f"[reminders] Не удалось сохранить список: {e}")
 
         for item in due_items:
-            due_str = item["due_at"].strftime("%H:%M")
+            same_day = item["due_at"].date() == now.date()
+            due_str = item["due_at"].strftime("%H:%M" if same_day else "%d.%m %H:%M")
             add_chat_message("reminder", f"Напоминание ({due_str}): {item['text']}")
             show_windows_toast(f"Напоминание от {ASSISTANT_NAME}", item["text"])
             speak_async(f"Напоминание: {item['text']}")
@@ -801,20 +889,11 @@ def _read_project_json(proj_dir: Path) -> Dict[str, Any]:
 
 # === ИНЖЕНЕРНЫЕ МОДУЛИ (ПРОЕКТЫ, BOM, ИНВЕНТАРЬ) ===
 def _load_inventory_unlocked() -> List[Dict[str, Any]]:
-    if not INVENTORY_FILE.exists():
-        return []
-    try:
-        data = json.loads(INVENTORY_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except Exception:
-        return []
+    return [it for it in _load_json_list(INVENTORY_FILE, "инвентарь") if isinstance(it, dict)]
 
 
 def _save_inventory_unlocked(items: List[Dict[str, Any]]) -> None:
-    INVENTORY_FILE.write_text(
-        json.dumps(items, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    _atomic_write_text(INVENTORY_FILE, json.dumps(items, ensure_ascii=False, indent=2))
 
 
 def _find_inventory_match(part_name: str, inventory: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -860,10 +939,7 @@ def _find_project_dir_unlocked(project_name: str) -> Optional[Path]:
 def _save_project_unlocked(proj_dir: Path, data: Dict[str, Any]) -> None:
     proj_dir.mkdir(parents=True, exist_ok=True)
     data["updated_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
-    (proj_dir / "project.json").write_text(
-        json.dumps(data, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    _atomic_write_text(proj_dir / "project.json", json.dumps(data, ensure_ascii=False, indent=2))
 
     lines = [
         f"# {data.get('name', 'Проект')}",
@@ -890,7 +966,7 @@ def _save_project_unlocked(proj_dir: Path, data: Dict[str, Any]) -> None:
     else:
         lines.append("- Детали пока не добавлены")
 
-    (proj_dir / "plan.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _atomic_write_text(proj_dir / "plan.md", "\n".join(lines) + "\n")
 
 
 def _create_project_record(name: str, brief: str = "", phases: Any = "", parts: Any = "") -> Tuple[Path, Dict[str, Any], List[str]]:
@@ -1262,6 +1338,24 @@ def check_project_inventory(project_name: str) -> str:
 
 
 # === 3D-МОДЕЛИ, BAMBU STUDIO И АНАЛОГИ ===
+def _writable_slug(project_slug: str) -> str:
+    """Возвращает папку для записи: существующую внутри PROJECTS_DIR либо _general."""
+    slug = (project_slug or "").strip()
+    if not slug or slug in (".", "..") or "/" in slug or "\\" in slug or ":" in slug:
+        return "_general"
+    return slug if (PROJECTS_DIR / slug).is_dir() else "_general"
+
+
+def _slug_from_model(project_name: str) -> str:
+    """Модель передаёт название или выдуманный slug: ищем реальный проект, иначе _general."""
+    raw = (project_name or "").strip()
+    if not raw or raw == "_general":
+        return "_general"
+    with projects_lock:
+        proj_dir = _find_project_dir_unlocked(raw)
+    return proj_dir.name if proj_dir else "_general"
+
+
 def _get_models_dir(project_slug: str = "_general", create: bool = True) -> Path:
     """Возвращает безопасный путь к папке models нужного проекта."""
     slug = (project_slug or "_general").strip()
@@ -1317,9 +1411,7 @@ def _build_trimesh_model(
     wall_t = max(0.8, min(min(w, d, h) / 3.0, float(wall)))
 
     safe_base = re.sub(r"[^a-zA-Z0-9а-яА-ЯёЁ_-]+", "_", (name or "").strip()).strip("_") or "detail"
-    slug = (project_slug or "_general").strip()
-    if not slug or slug in (".", "..") or "/" in slug or "\\" in slug:
-        slug = "_general"
+    slug = _writable_slug(project_slug)
 
     filename = f"{safe_base}.stl"
     models_dir = _get_models_dir(slug, create=True)
@@ -1372,9 +1464,7 @@ def _build_store_links(part_name: str, specs: str = "") -> List[Dict[str, str]]:
 
 
 def _append_analogs_markdown(project_slug: str, heading: str, md_lines: List[str]) -> None:
-    slug = (project_slug or "_general").strip()
-    if not slug or slug in (".", "..") or "/" in slug or "\\" in slug:
-        slug = "_general"
+    slug = _writable_slug(project_slug)
     target_dir = (PROJECTS_DIR / slug).resolve()
     try:
         target_dir.relative_to(PROJECTS_DIR.resolve())
@@ -1398,7 +1488,7 @@ def generate_3d_model(
 ) -> str:
     """Генерирует параметрическую 3D-модель (.stl) в папке проекта (формы: enclosure, box, cylinder, tube, bracket)."""
     try:
-        res = _build_trimesh_model(name, project_slug, shape, width, depth, height, wall)
+        res = _build_trimesh_model(name, _slug_from_model(project_slug), shape, width, depth, height, wall)
         return (
             f"Собрал 3D-модель {res['filename']} ({shape}, {width}×{depth}×{height} мм) "
             f"в папке {res['project_slug']}/models. Открой вкладку «3D и аналоги», чтобы покрутить её или запустить в Bambu Studio."
@@ -1420,7 +1510,7 @@ def find_part_analogs(part_name: str, specs: str = "", project_slug: str = "_gen
 
     try:
         _append_analogs_markdown(
-            project_slug,
+            _slug_from_model(project_slug),
             clean_part,
             [f"- [{s['name']}]({s['url']})" for s in links],
         )
@@ -1522,11 +1612,12 @@ def create_note(filename: str, content: str) -> str:
         return f"Ошибка: {e}"
     file_path = NOTES_DIR / safe_name
 
-    if not ask_confirmation(f"Создать заметку «{safe_name}» в папке {NOTES_DIR}"):
+    action = "Перезаписать существующую заметку" if file_path.exists() else "Создать заметку"
+    if not ask_confirmation(f"{action} «{safe_name}» в папке {NOTES_DIR}"):
         return "Создание заметки отменено."
 
     try:
-        file_path.write_text(content, encoding="utf-8")
+        _atomic_write_text(file_path, content)
         return f"Сохранил заметку: {file_path}"
     except Exception as e:
         return f"Ошибка при сохранении заметки: {e}"
@@ -1696,9 +1787,7 @@ def set_reminder(text: str, minutes: int = 0, time_hhmm: str = "") -> str:
     if not ask_confirmation(desc):
         return "Создание напоминания отменено."
 
-    with reminders_lock:
-        active_reminders.append({"id": str(uuid.uuid4()), "due_at": due_at, "text": reminder_text})
-
+    _add_reminder(reminder_text, due_at)
     return f"Сохранил напоминание на {due_at.strftime('%H:%M')}: «{reminder_text}»."
 
 
@@ -1933,6 +2022,21 @@ def process_chat_worker(user_text: str, speak_reply: bool) -> None:
 app = FastAPI(title=f"{ASSISTANT_NAME} Local Web UI")
 
 
+@app.middleware("http")
+async def reject_foreign_origin(request: Request, call_next: Callable) -> Response:
+    """Не даёт чужим сайтам менять данные Nova через браузер пользователя."""
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        origin = request.headers.get("origin")
+        foreign = origin is not None and urllib.parse.urlsplit(origin).netloc != request.headers.get("host")
+        if foreign or request.headers.get("sec-fetch-site") == "cross-site":
+            return JSONResponse({"detail": "Запрос с чужого сайта отклонён."}, status_code=403)
+    return await call_next(request)
+
+
+# Защита от DNS rebinding: отвечаем только на локальные имена
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+
+
 class ChatRequest(BaseModel):
     message: str
     speak: bool = False
@@ -1981,6 +2085,7 @@ class InventoryManageRequest(BaseModel):
 class NoteSaveRequest(BaseModel):
     filename: str
     content: str = ""
+    overwrite: bool = False
 
 
 class ReminderCreateRequest(BaseModel):
@@ -2344,7 +2449,9 @@ def api_save_note(req: NoteSaveRequest) -> Dict[str, Any]:
     target = (NOTES_DIR / safe_name).resolve()
     if target.parent != NOTES_DIR.resolve():
         raise HTTPException(status_code=400, detail="Некорректный путь.")
-    target.write_text(req.content, encoding="utf-8")
+    if target.exists() and not req.overwrite:
+        raise HTTPException(status_code=409, detail=f"Заметка «{safe_name}» уже есть.")
+    _atomic_write_text(target, req.content)
     return {"ok": True, "filename": safe_name}
 
 
@@ -2386,9 +2493,7 @@ def api_create_reminder(req: ReminderCreateRequest) -> Dict[str, Any]:
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    rem_id = str(uuid.uuid4())
-    with reminders_lock:
-        active_reminders.append({"id": rem_id, "due_at": due_at, "text": text})
+    rem_id = _add_reminder(text, due_at)
     return {"ok": True, "id": rem_id, "due_at": due_at.strftime("%d.%m %H:%M")}
 
 
@@ -2399,6 +2504,7 @@ def api_delete_reminder(rem_id: str) -> Dict[str, Any]:
         active_reminders[:] = [r for r in active_reminders if r.get("id") != rem_id]
         if len(active_reminders) == before:
             raise HTTPException(status_code=404, detail="Напоминание не найдено.")
+        _save_reminders_unlocked()
     return {"ok": True}
 
 
@@ -2486,7 +2592,7 @@ def api_open_in_bambu(req: OpenBambuRequest) -> Dict[str, Any]:
 
 @app.post("/api/models/open-folder")
 def api_open_models_folder(req: OpenFolderRequest) -> Dict[str, Any]:
-    models_dir = _get_models_dir(req.project_slug, create=True)
+    models_dir = _get_models_dir(_writable_slug(req.project_slug), create=True)
     try:
         os.startfile(str(models_dir))
         return {"ok": True, "path": str(models_dir)}
@@ -2558,6 +2664,7 @@ def open_browser_later(url: str) -> None:
 if __name__ == "__main__":
     threading.Thread(target=tts_worker_loop, daemon=True).start()
     tts_init_done.wait(timeout=8.0)
+    load_reminders()
     threading.Thread(target=reminder_watcher_loop, daemon=True).start()
 
     url = "http://127.0.0.1:8000"

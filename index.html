@@ -2766,7 +2766,10 @@
         ...options,
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.detail || `Ошибка ${res.status}`);
+      if (!res.ok) {
+        const detail = typeof data.detail === 'string' ? data.detail : `Ошибка ${res.status}`;
+        throw Object.assign(new Error(detail), { status: res.status });
+      }
       return data;
     }
 
@@ -3627,7 +3630,9 @@
       const inp = document.getElementById('mm-quick-idea');
       const text = inp?.value.trim();
       if (!text) return;
-      const slugName = 'idea_' + new Date().toISOString().slice(11, 19).replace(/:/g, '');
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const slugName = `idea_${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
       try {
         await apiRequest('/api/notes', {
           method: 'POST',
@@ -4184,6 +4189,8 @@
 
     async function uiDeleteProject() {
       if (!selectedProjectSlug) return;
+      const proj = projectsCache.find((p) => p.slug === selectedProjectSlug);
+      if (!confirm(`Удалить проект «${proj?.name || selectedProjectSlug}» вместе с его 3D-моделями и подборками? Вернуть их не получится.`)) return;
       try {
         await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}`, { method: 'DELETE' });
         selectedProjectSlug = null;
@@ -4338,6 +4345,7 @@
       const it = inventoryCache[idx];
       if (!it) return;
       const nextQty = Math.max(0, Number(it.quantity || 0) + delta);
+      if (nextQty === 0 && !confirm(`Это последняя штука. Убрать «${it.name}» из инвентаря?`)) return;
       try {
         await apiRequest('/api/inventory', {
           method: 'POST',
@@ -4357,7 +4365,7 @@
 
     async function deleteInventory(idx) {
       const it = inventoryCache[idx];
-      if (!it) return;
+      if (!it || !confirm(`Убрать «${it.name}» из инвентаря полностью?`)) return;
       try {
         await apiRequest('/api/inventory', {
           method: 'POST',
@@ -4797,10 +4805,17 @@
       const content = document.getElementById('note-text-inp').value;
       if (!filename) return showToast('Укажи имя заметки', 'error');
       try {
-        await apiRequest('/api/notes', {
+        const send = (overwrite) => apiRequest('/api/notes', {
           method: 'POST',
-          body: JSON.stringify({ filename, content }),
+          body: JSON.stringify({ filename, content, overwrite }),
         });
+        try {
+          await send(false);
+        } catch (e) {
+          if (e.status !== 409) throw e;
+          if (!confirm(`${e.message} Заменить её текст?`)) return;
+          await send(true);
+        }
         showToast('Заметка сохранена', 'ok');
         await openDrawer('notes', true);
       } catch (e) {
@@ -4810,7 +4825,7 @@
 
     async function deleteNote(idx) {
       const n = notesCache[idx];
-      if (!n) return;
+      if (!n || !confirm(`Удалить заметку «${n.filename}»?`)) return;
       try {
         await apiRequest(`/api/notes/${encodeURIComponent(n.filename)}`, { method: 'DELETE' });
         showToast('Заметка удалена', 'ok');
