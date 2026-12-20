@@ -5,6 +5,7 @@
 import math
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -402,6 +403,110 @@ def _plate(p: Dict[str, Any], notes: List[str]) -> List[Manifold]:
     return [shape.extrude(p["thickness"])]
 
 
+def _coupler(p: Dict[str, Any], notes: List[str]) -> List[Manifold]:
+    s1, s2, outer, h = p["shaft1"], p["shaft2"], p["outer"], p["height"]
+    if outer < max(s1, s2) + 4.5:
+        raise NeedInfo(
+            f"Наружный диаметр {outer:g} мм мал для валов {s1:g} и {s2:g} мм "
+            f"(нужно хотя бы {max(s1, s2) + 4.5:g} мм)."
+        )
+    r_out = outer / 2
+    solid = Manifold.cylinder(h, r_out, r_out, SEGMENTS, False)
+    half = h / 2
+    solid = solid - _hole(s1 + 0.25, half + 1.02, (0, 0, half / 2 - 0.5), "z")
+    solid = solid - _hole(s2 + 0.25, half + 1.02, (0, 0, 1.5 * half + 0.5), "z")
+    if p["set_screw"]:
+        for z in (0.25 * h, 0.75 * h):
+            solid = solid - _hole(2.6, r_out + 2.0, (r_out / 2 + 0.5, 0, z), "x")
+        notes.append("Два радиальных отверстия Ø2,6 мм под стопорные винты M3 (самонарезание).")
+    notes.append(f"Посадка валов с зазором 0,25 мм: {s1:g} мм (низ) и {s2:g} мм (верх).")
+    return [solid]
+
+
+def _battery18650(p: Dict[str, Any], notes: List[str]) -> List[Manifold]:
+    cells, t, hole = int(p["cells"]), p["wall"], p["hole"]
+    cw, cl, h = 19.2, 69.0, 15.0
+    floor = max(2.0, t)
+    total_w = cells * cw + (cells + 1) * t
+    total_d = cl + 2 * t
+    solid = _rounded(total_w, total_d, min(3.0, t)).extrude(floor + h)
+    for i in range(cells):
+        cx = (i - (cells - 1) / 2) * (cw + t)
+        solid = solid - _rounded(cw, cl, 2.0).extrude(h + 2.0).translate([cx, 0, floor])
+        for sy in (-1, 1):
+            solid = solid - _box(6.0, t * 4.0, 9.0, (cx, sy * (cl / 2 + t / 2), floor + h - 8.0))
+            solid = solid - _hole(hole, floor * 4.0, (cx, sy * 18.0, 0), "z")
+    notes.append(
+        f"Под {cells}× 18650 (отсек 19,2×69 мм, высота стенок 15 мм). "
+        "На торцах вырезы 6×8 мм под контакты и провода."
+    )
+    return [solid]
+
+
+def _hcsr04(p: Dict[str, Any], notes: List[str]) -> List[Manifold]:
+    t, base, hole = p["wall"], p["base"], p["hole"]
+    min_base = t + hole + 3.0
+    if base < min_base:
+        base = p["base"] = math.ceil(min_base)
+        notes.append(f"Увеличил основание до {base:g} мм, чтобы крепёжные отверстия не задевали стенку.")
+    z_mid = t + 14.0
+    solid = _upright(52.0, t + 28.0, base, t, hole)
+    for x in (-13.0, 13.0):
+        solid = solid - _hole(16.5, 4.0 * t, (x, 0, z_mid), "y")
+    notes.append("Два отверстия Ø16,5 мм с шагом 26 мм под ультразвуковые излучатели HC-SR04.")
+    return [solid]
+
+
+def _oled(p: Dict[str, Any], notes: List[str]) -> List[Manifold]:
+    t, base, hole = p["wall"], p["base"], p["hole"]
+    min_base = t + hole + 3.0
+    if base < min_base:
+        base = p["base"] = math.ceil(min_base)
+        notes.append(f"Увеличил основание до {base:g} мм, чтобы крепёжные отверстия не задевали стенку.")
+    width, height, rib_w = 34.0, t + 34.0, 2.5
+    solid = _box(width, t, height, (0, t / 2, 0)) + _box(width, base, t, (0, base / 2, 0))
+    tri = CrossSection([[(0, 0), (base, 0), (base, t), (t, height), (0, height)]]).extrude(rib_w).rotate([90, 0, 90])
+    solid = solid + tri.translate([-width / 2, 0, 0]) + tri.translate([width / 2 - rib_w, 0, 0])
+    for side in (-1, 1):
+        solid = solid - _hole(hole, 2.0 * t, (side * (width / 2 - rib_w - hole / 2 - 2.0), base - hole / 2 - 2.5, t))
+    z_mid = t + 17.0
+    solid = solid - _box(24.0, 4.0 * t, 13.0, (0, 0, z_mid - 6.5))
+    for x in (-11.75, 11.75):
+        for dz in (-11.75, 11.75):
+            solid = solid - _hole(2.4, 4.0 * t, (x, 0, z_mid + dz), "y")
+    notes.append("Окно 24×13 мм под экран OLED 0,96″ и 4 отверстия Ø2,4 мм (M2) с шагом 23,5×23,5 мм.")
+    return [solid]
+
+
+def _clip(p: Dict[str, Any], notes: List[str]) -> List[Manifold]:
+    d_in = p["diameter"] + 0.3
+    r_in = d_in / 2
+    t = p["wall"]
+    count = int(p["count"])
+    h = p["height"]
+    hole = p["hole"]
+    if h < hole + 3.0:
+        h = p["height"] = math.ceil(hole + 3.0)
+        notes.append(f"Увеличил высоту до {h:g} мм, чтобы вокруг крепёжных отверстий остался запас пластика.")
+    r_out = r_in + t
+    step = d_in + t
+    span = (count - 1) * step + 2.0 * r_out
+    ear = hole + 6.0
+    shape = _rect(-(span / 2 + ear), 0, span / 2 + ear, t)
+    xs = [(i - (count - 1) / 2) * step for i in range(count)]
+    for cx in xs:
+        shape = shape + _circle(r_out, cx, t + r_in) + _rect(cx - r_out, t, cx + r_out, t + r_in)
+    open_w = 0.78 * p["diameter"]
+    for cx in xs:
+        shape = shape - _circle(r_in, cx, t + r_in)
+        shape = shape - _rect(cx - open_w / 2, t + r_in, cx + open_w / 2, t + 2.0 * r_out + 5.0)
+    solid = shape.extrude(h)
+    for side in (-1, 1):
+        solid = solid - _hole(hole, 4.0 * t, (side * (span / 2 + ear / 2), t / 2, h / 2), "y")
+    notes.append(f"{count} канал(ов) Ø{d_in:g} мм (зазор 0,3 мм), прорезь {open_w:.1f} мм. Печатай без поддержек.")
+    return [solid]
+
+
 def _screw_hole() -> Param:
     return Param("hole", "Отверстие под винт", 4.5, 1.5, 12)
 
@@ -460,10 +565,34 @@ PARTS: Dict[str, Part] = {
         Param("hole", "Отверстия", 4.5, 0, 60), Param("cols", "Отверстий в ряд", 2, 0, 12, whole=True), Param("rows", "Рядов", 2, 0, 12, whole=True),
         Param("radius", "Скругление углов", 4, 0, 100),
     ], _plate, needs=(("width",), ("depth",))),
+    "coupler": Part("Муфта на валы", [
+        Param("shaft1", "Вал 1", 5, 2, 20), Param("shaft2", "Вал 2", 8, 2, 20),
+        Param("outer", "Наружный диаметр", 18, 10, 50), Param("height", "Высота", 25, 12, 80),
+        Param("set_screw", "Стопорные винты", True),
+    ], _coupler),
+    "battery18650": Part("Держатель аккумулятора 18650", [
+        Param("cells", "Ячеек", 1, 1, 4, whole=True), Param("wall", "Стенка", 2.4, 1.6, 5),
+        Param("hole", "Отверстие под винт", 3.4, 2, 6),
+    ], _battery18650),
+    "hcsr04": Part("Крепление датчика HC-SR04", [
+        Param("wall", "Толщина", 3, 2, 8), Param("base", "Основание", 25, 15, 60),
+        Param("hole", "Отверстие под винт", 3.4, 2, 6),
+    ], _hcsr04),
+    "oled": Part("Крепление экрана OLED 0.96", [
+        Param("wall", "Толщина", 3, 2, 8), Param("base", "Основание", 24, 15, 60),
+        Param("hole", "Отверстие под винт", 3.4, 2, 6),
+    ], _oled),
+    "clip": Part("Кабельная клипса", [
+        Param("diameter", "Диаметр кабеля", 6, 3, 30), Param("count", "Каналов", 3, 1, 6, whole=True),
+        Param("wall", "Стенка", 2.4, 1.6, 6), Param("height", "Высота", 12, 6, 40),
+        Param("hole", "Отверстие под винт", 3.4, 2, 6),
+    ], _clip),
 }
 
 # --- Параметры из слов ---
 _ALIASES = {
+    "вал 1": "shaft1", "вал1": "shaft1", "вал 2": "shaft2", "вал2": "shaft2",
+    "ячеек": "cells", "аккум": "cells", "канал": "count", "фикс": "set_screw",
     "ширин": "width", "глубин": "depth", "длин": "depth width", "высот": "height", "стенк": "wall", "толщин": "wall thickness",
     "thick": "wall thickness", "отверст": "hole bore", "вал": "shaft bore", "диаметр": "diameter outer", "зуб": "teeth",
     "модул": "module", "вылет": "reach", "плат": "board", "крышк": "lid", "винт": "screw hole", "щел": "vents", "вентил": "vents",
@@ -558,7 +687,7 @@ def read_params(part: str, text: Any, old: Optional[Dict[str, Any]] = None) -> T
 
 
 # --- Сборка и проверки ---
-def _checks(bodies: List[Manifold], params: Dict[str, Any]) -> List[str]:
+def _checks(bodies: List[Manifold], params: Dict[str, Any], bed: Tuple[float, float, float] = BED) -> List[str]:
     notes = []
     if any(b.is_empty() or b.volume() <= 0 for b in bodies):
         raise NeedInfo("С такими размерами деталь не получается. Проверь их")
@@ -567,8 +696,12 @@ def _checks(bodies: List[Manifold], params: Dict[str, Any]) -> List[str]:
     solid = _union(bodies)
     box = solid.bounding_box()
     size = [box[i + 3] - box[i] for i in range(3)]
-    if any(s > limit for s, limit in zip(size, BED)):
-        notes.append(f"Внимание: {size[0]:.0f}×{size[1]:.0f}×{size[2]:.0f} мм не помещается на стол 256×256×256 мм.")
+    fits = ((size[0] <= bed[0] and size[1] <= bed[1]) or (size[1] <= bed[0] and size[0] <= bed[1])) and size[2] <= bed[2]
+    if not fits:
+        notes.append(
+            f"Внимание: {size[0]:.0f}×{size[1]:.0f}×{size[2]:.0f} мм не помещается на стол "
+            f"{bed[0]:g}×{bed[1]:g}×{bed[2]:g} мм."
+        )
     if (params.get("wall") or params.get("thickness") or 99) < 1.2:
         notes.append("Стенка тоньше 1,2 мм: деталь будет хрупкой.")
     if size[2] > 4 * min(size[0], size[1]):
@@ -584,7 +717,7 @@ def _checks(bodies: List[Manifold], params: Dict[str, Any]) -> List[str]:
     return notes
 
 
-def build(part: str, given: Dict[str, Any]) -> Result:
+def build(part: str, given: Dict[str, Any], bed: Tuple[float, float, float] = BED) -> Result:
     """Строит деталь: дополняет значениями по умолчанию, исправляет недопустимое и проверяет результат."""
     if part not in PARTS:
         raise NeedInfo(f"Такой детали нет. Есть: {', '.join(p.title.lower() for p in PARTS.values())}")
@@ -619,12 +752,73 @@ def build(part: str, given: Dict[str, Any]) -> Result:
                 value = fixed
         params[p.key] = value
     bodies = spec.build(params, notes)
-    notes += _checks(bodies, params)
+    notes += _checks(bodies, params, bed=bed)
     solid = _union(bodies)
     box = solid.bounding_box()
     solid = solid.translate([-(box[0] + box[3]) / 2, -(box[1] + box[4]) / 2, -box[2]])
     size = tuple(round(box[i + 3] - box[i], 1) for i in range(3))
     return Result(part, params, solid, size, solid.volume() / 1000 * PLA_DENSITY, notes, assumed)
+
+
+def inspect_stl(path: Path, bed: Tuple[float, float, float] = BED) -> Dict[str, Any]:
+    """Проверяет STL/OBJ/3MF файл на пригодность к печати."""
+    import trimesh
+
+    try:
+        mesh = trimesh.load(str(path), force="mesh")
+    except Exception as exc:
+        if path.suffix.lower() == ".3mf":
+            raise ValueError("Не удалось разобрать .3mf (нужны дополнительные зависимости trimesh или конвертируй в STL).") from exc
+        raise ValueError(f"Не удалось прочитать 3D-файл: {type(exc).__name__}") from exc
+
+    if not isinstance(mesh, trimesh.Trimesh) or len(mesh.faces) == 0:
+        return {
+            "size": [0.0, 0.0, 0.0],
+            "triangles": 0,
+            "watertight": False,
+            "volume_cm3": 0.0,
+            "grams_solid": 0.0,
+            "fits_bed": False,
+            "warnings": ["В файле нет треугольников (пустая модель)."],
+        }
+
+    ext = [float(x) for x in mesh.extents]
+    w, d, h = ext[0], ext[1], ext[2]
+    bx, by, bz = float(bed[0]), float(bed[1]), float(bed[2])
+    fits = ((w <= bx and d <= by) or (d <= bx and w <= by)) and h <= bz
+    watertight = bool(mesh.is_watertight)
+    vol_cm3 = round(abs(float(mesh.volume)) / 1000.0, 2) if watertight else 0.0
+    grams_solid = round(vol_cm3 * PLA_DENSITY, 1) if watertight else 0.0
+    warnings: List[str] = []
+
+    if not fits:
+        warnings.append(
+            f"Не помещается на стол {bx:g}×{by:g}×{bz:g} мм (размер {w:.1f}×{d:.1f}×{h:.1f} мм)."
+        )
+    if not watertight:
+        warnings.append("Сетка не замкнута (есть дыры или вывернутые грани): в слайсере может понадобиться починка.")
+    if max(w, d, h) < 2.0:
+        warnings.append("Модель меньше 2 мм — возможно, файл сохранён в метрах вместо миллиметров.")
+    if min(w, d) > 0 and h > 4 * min(w, d):
+        warnings.append("Высокая и узкая деталь: включи кайму (brim), чтобы не оторвалась от стола.")
+
+    tri = np.asarray(mesh.triangles, dtype=float)
+    min_z = float(mesh.bounds[0][2])
+    normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    area = np.linalg.norm(normal, axis=1)
+    hanging = (normal[:, 2] < -0.75 * area) & (tri[:, :, 2].min(axis=1) > min_z + 0.3)
+    if float(area[hanging].sum()) / 2.0 > 150.0:
+        warnings.append("Есть нависающие места (>45°): проверь в слайсере, нужны ли поддержки.")
+
+    return {
+        "size": [round(w, 1), round(d, 1), round(h, 1)],
+        "triangles": int(len(mesh.faces)),
+        "watertight": watertight,
+        "volume_cm3": vol_cm3,
+        "grams_solid": grams_solid,
+        "fits_bed": fits,
+        "warnings": warnings,
+    }
 
 
 def to_stl(result: Result) -> bytes:

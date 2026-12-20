@@ -28,9 +28,11 @@ _ASKS_TO_SHOW = re.compile(
 _DOING = {
     "create_project", "update_project_phase", "manage_project_parts", "manage_inventory", "generate_3d_model",
     "open_app", "open_website", "create_file", "create_note", "open_file", "set_reminder", "design_part", "change_3d_model",
+    "remember_profile", "manage_reminder", "manage_file", "export_project_bom", "estimate_project_cost",
 }
 _MODELS = {"generate_3d_model", "design_part", "change_3d_model"}
 WEB_TOOLS = {"search_web", "read_page"}  # приносят чужой текст
+UNTRUSTED_TOOLS = WEB_TOOLS | {"read_local_file", "clipboard"}  # всё, что приносит недоверенный внешний текст
 # Данные, которые понятны без пересказа, если их просто попросили показать
 _SHOWING = {
     "list_projects", "get_project", "list_inventory", "check_project_inventory", "find_part_analogs", "read_note",
@@ -53,7 +55,7 @@ _TOPICS = (
 
 _CHANGES = re.compile(
     r"^\W*(?:nova|нова)?\W*(?:пожалуйста\W+)?(?:создай|добавь|запиши|сохрани|напомни|поставь напомин|отметь|удали|убери|спиши|"
-    r"открой|запусти|сделай|спроектируй|сгенерируй|смоделируй|измени|увеличь|уменьши|"
+    r"открой|запусти|сделай|спроектируй|сгенерируй|смоделируй|измени|увеличь|уменьши|запомни|экспортируй|"
     r"переименуй|перемести|перенеси|скопируй|закрой|выключи|включи|перезагрузи|распечатай|отправь|установи|скачай)\b",
     flags=re.IGNORECASE,
 )
@@ -69,7 +71,8 @@ NEED_CALCULATE = (
 _NON_CALC_TOPICS = re.compile(
     r"проект|этап|инвентар|заметк|напомн|файл|папк|откр|запуст|сайт|интернет|новост|погод|курс\s|"
     r"каспи|kaspi|купить|аналог|магазин|заряд\w*\s+батаре|статус\s+комп|состояни\w*\s+комп|озу|диск\s+c|"
-    r"stl\b|bambu|бамбу|chrome|хром|блокнот|созда[йть]|добав[ьит]|запиш|сохран|удал|переимен",
+    r"stl\b|bambu|бамбу|chrome|хром|блокнот|созда[йть]|добав[ьит]|запиш|сохран|удал|переимен|"
+    r"буфер|клипборд|запомн|профил|распиновк|экспорт|перемест|перенес|скопир",
     re.IGNORECASE,
 )
 _CALC_CUES = re.compile(
@@ -98,7 +101,13 @@ def needs_calculation(user_text: str) -> bool:
 _PART_WORDS = (
     (r"подставк\w*", "stand"), (r"крюч\w+|крюк\w*", "hook"), (r"хомут\w*", "clamp"), (r"уголок|уголк\w+|кронштейн\w*", "bracket"),
     (r"шестер\w+", "gear"), (r"органайзер\w*", "tray"), (r"nema\s*-?17", "nema17"), (r"подшипник\w*", "bearing"),
-    (r"стойк\w+|втулк\w+|проставк\w+", "standoff"), (r"ручк\w+", "knob"), (r"пластин\w+", "plate"), (r"корпус\w*", "case"),
+    (r"стойк\w+|втулк\w+|проставк\w+", "standoff"), (r"ручк\w+", "knob"), (r"пластин\w+", "plate"),
+    (r"муфт\w*|переходник\w*\s+(?:на\s+)?вал", "coupler"),
+    (r"18650", "battery18650"),
+    (r"hc-?sr04|ультразвук\w*", "hcsr04"),
+    (r"oled|олед|ssd1306", "oled"),
+    (r"клипс\w*|кабель-?канал\w*", "clip"),
+    (r"корпус\w*", "case"),
 )
 
 
@@ -165,29 +174,19 @@ _CLAIM = re.compile(r"\b(?:сделал|записал|сохранил|доба
 _CLAIM_FILE = re.compile(r"\b(?:сделал|записал|сохранил|добавил|создал|переименовал|удалил|перен[её]с|скопировал|открыл|запустил)а?\b", re.IGNORECASE)
 _UI_ENTITIES = re.compile(r"заметк|проект|напоминан|инвентар", re.IGNORECASE)
 _UNSUPPORTED_FILE_OP = re.compile(
-    r"^\W*(?:nova|нова)?\W*(?:пожалуйста\W+)?(?P<op>удал\w*|переимену\w*|перемест\w*|перенес\w*|скопиру\w*)\s+"
+    r"^\W*(?:nova|нова)?\W*(?:пожалуйста\W+)?(?P<op>удал\w*)\s+"
     r"(?:этот\s+|мой\s+)?(?:файл\w*|папк\w*|документ\w*)\b",
     re.IGNORECASE,
 )
 
 
 def unsupported_file_action(user_text: str) -> str:
-    """Мгновенный честный отказ для удаления/переименования/переноса/копирования обычных файлов."""
+    """Мгновенный честный отказ для удаления обычных файлов и папок."""
     if not user_text or _UI_ENTITIES.search(user_text) or re.search(r"\bмодел|\bstl\b", user_text, re.IGNORECASE):
         return ""
-    m = _UNSUPPORTED_FILE_OP.search(user_text)
-    if not m:
+    if not _UNSUPPORTED_FILE_OP.search(user_text):
         return ""
-    op = m.group("op").lower()
-    if op.startswith("удал"):
-        verb = "Удалять"
-    elif op.startswith("переимену"):
-        verb = "Переименовывать"
-    elif op.startswith("скопиру"):
-        verb = "Копировать"
-    else:
-        verb = "Переносить"
-    return f"{verb} файлы и папки на компьютере я не умею — сделай это вручную в Проводнике."
+    return "Удалять файлы и папки на компьютере я не умею — сделай это вручную в Проводнике."
 _FAKE_UI_BTN = re.compile(
     r"кнопк\w*[^.!?\n]*(?:страниц|сайт|интерфейс)|(?:на|через)\s+(?:страниц|сайт)[еу][^.!?\n]*кнопк",
     re.IGNORECASE,

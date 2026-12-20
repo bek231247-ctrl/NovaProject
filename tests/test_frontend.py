@@ -85,7 +85,11 @@ class Nova:
         out = {"ok": True}
         if path == "/api/state":
             self.busy = max(0, self.busy - 1)
-            out = {"assistant_name": "Nova", "busy": self.busy > 0, "listening": False, "status_text": v("s"), "tts_enabled": False, "tts_voice": v("Pavel"), "stt_provider": "auto", "mic_seconds": 5, "pending_confirmation": self.confirm, "chat_log": [{"id": "1", "role": "assistant", "text": v(self.reply), "time": "1"}]}
+            out = {"assistant_name": "Nova", "busy": self.busy > 0 or bool(getattr(self, "listening", False)), "listening": bool(getattr(self, "listening", False)), "status_text": v("s"), "tts_enabled": False, "tts_voice": v("Pavel"), "stt_provider": "auto", "mic_seconds": 5, "wake_word_enabled": False, "wake_word": v("Нова"), "silence_seconds": 1.2, "mic_sensitivity": "high", "mic_rms": 24.3, "wake_last_heard": v("привет"), "wake_active": bool(getattr(self, "wake_active", False)), "vosk_available": True, "pending_confirmation": self.confirm, "chat_log": [{"id": "1", "role": "assistant", "text": v(self.reply), "time": "1"}]}
+        elif path == "/api/voice/stop":
+            out = {"ok": True}
+        elif path == "/api/settings":
+            out = json.loads(req.post_data or "{}")
         elif path == "/api/models/catalog":
             out = {"parts": [
                 {"key": "gear", "title": v("Шестерня"), "params": [
@@ -100,7 +104,18 @@ class Nova:
         elif path == "/api/chat":
             self.busy = 3
         elif path == "/api/projects":
-            out = {"projects": [{"slug": "p1", "name": v("P"), "brief": v("b"), "phases": [{"title": v("t"), "done": False}], "parts": [{"name": v("ESP"), "quantity": 1, "notes": v("n"), "have": 0}]}]}
+            out = {"projects": [{"slug": "p1", "name": v("P"), "brief": v("b"), "phases": [{"title": v("t"), "done": False}], "parts": [{"name": v("ESP"), "quantity": 1, "notes": v("n"), "have": 0}], "pinout": [{"device": v("HC-SR04"), "pin": v("TRIG"), "mcu_pin": v("GPIO5"), "notes": v("n")}]}]}
+        elif path == "/api/profile":
+            if req.method == "POST":
+                out = {"ok": True, "profile": json.loads(req.post_data)}
+            else:
+                out = {"profile": {"printer": v("Bambu A1"), "bed_x": 256, "bed_y": 256, "bed_z": 256, "filament": v("PLA"), "nozzle": 0.4, "city": v("Актобе"), "kaspi_city_id": "151010000", "controllers": v("ESP32"), "notes": v("n"), "custom_apps": {v("kicad"): v("C:\\kicad.exe")}}, "kaspi_cities": {"Актобе": "151010000", "Алматы": "750000000"}}
+        elif path == "/api/models/inspect":
+            out = {"ok": True, "filename": "a.stl", "size": [60, 60, 25], "triangles": 192, "watertight": True, "volume_cm3": 12.5, "grams_solid": 15.5, "fits_bed": True, "warnings": [v("warn")]}
+        elif re.match(r"^/api/projects/[^/]+/pinout$", path):
+            out = {"ok": True, "pinout": []}
+        elif re.match(r"^/api/projects/[^/]+/estimate-prices$", path):
+            out = {"ok": True, "updated": [{"name": "ESP", "price": 1500, "buy_qty": 1}], "not_found": [], "estimated_total": 1500}
         elif path == "/api/inventory":
             out = {"items": [{"name": v("i"), "quantity": 1, "location": v("l"), "notes": v("n")}]}
         elif path == "/api/models":
@@ -108,7 +123,7 @@ class Nova:
         elif path == "/api/notes":
             out = {"notes": [{"filename": v("n.txt"), "content": v("c")}]}
         elif path == "/api/reminders":
-            out = {"reminders": [{"id": "1", "due_at": "1", "text": v("r")}]}
+            out = {"reminders": [{"id": "1", "due_at": "1", "text": v("r"), "repeat": "daily", "repeat_label": "Каждый день"}]}
         elif path == "/api/status":
             out = {"status": v("st")}
         elif path == "/api/models/generate":
@@ -262,9 +277,13 @@ def test_no_html_injection(nova):
         n.page.evaluate("s => switchScreen(s)", screen)
         for el in ids:
             n.page.wait_for_function(shown, arg=el)
-    for drawer in ["notes", "reminders", "status"]:
+    for drawer in ["notes", "reminders", "status", "profile"]:
         n.page.evaluate("d => openDrawer(d)", drawer)
-        n.page.wait_for_function(shown, arg="drawer-body")
+        if drawer == "profile":
+            n.page.wait_for_selector("#prof-printer")
+            assert n.page.locator("#drawer-body img[src=x]").count() == 0
+        else:
+            n.page.wait_for_function(shown, arg="drawer-body")
     n.page.evaluate("document.getElementById('analog-part').value = 'q'; searchAnalogsLive()")
     n.page.wait_for_function(shown, arg="analog-results")
     n.page.wait_for_function(shown, arg="mm-analogs-body")
@@ -475,3 +494,87 @@ def test_drop_files_on_home_and_chat(nova):
         document.getElementById('screen-overview').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
     }""")
     n.wait_calls("POST", "/api/models/upload")
+
+
+def test_profile_drawer_pinout_reminders_and_inspect(nova):
+    n = nova()
+    # Профиль: открытие, сохранение
+    n.page.click('[data-drawer="profile"]')
+    n.page.wait_for_selector("#prof-printer")
+    n.page.fill("#prof-city", "Алматы")
+    n.page.click("text=Сохранить профиль")
+    n.wait_calls("POST", "/api/profile")
+    saved = json.loads(next(b for m, p, b in n.log if m == "POST" and p == "/api/profile"))
+    assert saved["city"] == "Алматы"
+
+    # Повторяющееся напоминание
+    n.page.click('[data-drawer="reminders"]')
+    n.page.wait_for_selector("#rem-repeat-inp")
+    n.page.fill("#rem-text-inp", "Зарядка")
+    n.page.fill("#rem-min-inp", "10")
+    n.page.select_option("#rem-repeat-inp", "daily")
+    n.page.click("text=Добавить напоминание")
+    n.wait_calls("POST", "/api/reminders")
+    rem = json.loads(next(b for m, p, b in n.log if m == "POST" and p == "/api/reminders"))
+    assert rem["repeat"] == "daily"
+
+    # Закрываем drawer и проверяем распиновку + оценку на Kaspi
+    n.page.click("#side-drawer button:text-is('Закрыть')")
+    n.page.evaluate("switchScreen('projects')")
+    n.page.wait_for_selector("#estimateKaspiBtn")
+    n.page.fill("#pin-device", "OLED")
+    n.page.fill("#pin-name", "SDA")
+    n.page.fill("#pin-mcu", "GPIO21")
+    n.page.click("#project-detail button:text-is('Добавить')")
+    n.wait_calls("POST", "/api/projects/p1/pinout")
+    n.page.click("#estimateKaspiBtn")
+    n.wait_calls("POST", "/api/projects/p1/estimate-prices")
+
+    # Проверка печати в CAD (#cad-inspect-box)
+    n.open_cad()
+    n.page.wait_for_selector("#cad-inspect-box:not([hidden])")
+    inspect_text = n.page.inner_text("#cad-inspect-box")
+    assert "60×60×25 мм" in inspect_text and "замкнута" in inspect_text
+
+    # Активный проект уходит в POST /api/chat
+    n.page.evaluate("selectedProjectSlug = 'p1'; switchScreen('chat')")
+    n.page.fill("#chatInput", "добавь сюда этап покраска")
+    n.page.press("#chatInput", "Enter")
+    n.wait_calls("POST", "/api/chat")
+    chat_body = json.loads(next(b for m, p, b in n.log if m == "POST" and p == "/api/chat"))
+    assert chat_body["active_project"] == "p1"
+
+
+def test_voice_settings_wake_status_and_early_stop(nova):
+    n = nova(xss=True)
+    n.wake_active = True
+    n.page.wait_for_function("document.getElementById('statusText').textContent.includes('Жду «Нова')")
+    assert n.page.evaluate("window.__x || 0") == 0
+
+    # Настройки ключевого слова и паузы тишины
+    n.page.click("#settingsBtn")
+    n.page.wait_for_selector("#wakeToggle")
+    n.page.check("#wakeToggle")
+    n.page.fill("#wakeWordInput", "Джарвис")
+    n.page.dispatch_event("#wakeWordInput", "change")
+    n.page.select_option("#silenceSeconds", "1.8")
+    n.page.select_option("#micSensitivity", "max")
+    n.wait_calls("POST", "/api/settings", more_than=3)
+    last_settings = [json.loads(b) for m, p, b in n.log if m == "POST" and p == "/api/settings"][-1]
+    assert last_settings["wake_word_enabled"] is True
+    assert last_settings["wake_word"] == "Джарвис"
+    assert last_settings["silence_seconds"] == 1.8
+    assert last_settings["mic_sensitivity"] == "max"
+    diag_text = n.page.inner_text("#wakeDiag")
+    assert "RMS 24" in diag_text and "привет" in diag_text
+    assert n.page.locator("#wakeDiag img").count() == 0
+
+    # Закрываем настройки и проверяем досрочное завершение записи кликом по микрофону
+    n.page.keyboard.press("Escape")
+    n.listening = True
+    n.page.wait_for_function("isListening === true")
+    assert not n.page.is_disabled("#coreOrb")
+    assert n.page.get_attribute("#coreOrb", "title") == "Завершить запись и отправить"
+    n.page.click("#coreOrb")
+    n.wait_calls("POST", "/api/voice/stop")
+    assert n.page.evaluate("window.__x || 0") == 0

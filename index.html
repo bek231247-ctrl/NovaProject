@@ -350,6 +350,16 @@
     .cad-actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; margin-top: 16px; }
     .cad-notes { margin: 14px 0 0; padding-left: 18px; font-size: 14px; color: var(--text-2); }
     .cad-notes li + li { margin-top: 4px; }
+    .cad-inspect { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--raised); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+    .cad-inspect[hidden] { display: none; }
+    .cad-inspect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; color: var(--text-2); }
+    .cad-inspect-grid strong { color: var(--text); font-weight: 600; }
+    .cad-inspect ul { margin: 2px 0 0; padding-left: 18px; color: var(--filament); }
+    .pinout-wrap { overflow-x: auto; margin-top: 6px; }
+    .pinout-wrap table th:first-child, .pinout-wrap table td:first-child { padding-left: 10px; }
+    .pinout-wrap table th:last-child, .pinout-wrap table td:last-child { padding-right: 8px; }
+    .custom-app-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+    .custom-app-row:last-child { border-bottom: 0; }
     #cad-part-fields { display: contents; }
     .model-row { display: flex; align-items: center; gap: 8px; margin-inline: -8px; padding: 6px 8px; border-radius: 12px; }
     .model-row:hover { background: rgba(190, 212, 236, 0.06); }
@@ -367,6 +377,7 @@
     .offer-card { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border: 2px solid transparent; border-radius: 14px; background: var(--panel); text-decoration: none; overflow-wrap: anywhere; }
     .offer-card:hover { background: var(--raised); }
     .offer-card.best { border-color: var(--filament); }
+    .offer-card.fast { border-color: var(--ok); }
     .offer-price { font: 600 29px/1.1 var(--display); }
     .offer-meta { margin-top: auto; }
     .store-links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -519,6 +530,9 @@
         </button>
         <button class="nav-btn" data-drawer="status" title="Компьютер" onclick="openDrawer('status')">
           <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg><span>Компьютер</span>
+        </button>
+        <button class="nav-btn" data-drawer="profile" title="Профиль" onclick="openDrawer('profile')">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><span>Профиль</span>
         </button>
       </nav>
 
@@ -750,6 +764,7 @@
                 <div class="field full"><label for="cad-spool-price">Катушка, ₸/кг</label><input id="cad-spool-price" type="number" min="0" step="100" value="8000" oninput="onSpoolPriceChange()" /></div>
               </div>
               <ul class="cad-notes" id="cad-notes" role="status" hidden></ul>
+              <div class="cad-inspect" id="cad-inspect-box" role="status" hidden></div>
               <div class="cad-actions">
                 <button class="btn primary" onclick="saveCurrentModel()">Сохранить в проект</button>
                 <button class="btn" onclick="downloadCurrentModel()" title="Скачать модель, которая сейчас на экране">Скачать</button>
@@ -816,18 +831,41 @@
       <label for="sttSelect">Распознавание речи</label>
       <select id="sttSelect" onchange="updateSettings()">
         <option value="auto">Автоматически</option>
+        <option value="vosk">Локально (Vosk, без интернета)</option>
         <option value="google">Через интернет (Google)</option>
         <option value="windows">Без интернета (Windows)</option>
       </select>
     </div>
     <div class="field">
-      <label for="micSeconds">Сколько слушать</label>
+      <label for="micSeconds">Ожидание начала речи</label>
       <select id="micSeconds" onchange="updateSettings()">
         <option value="5">5 секунд</option>
         <option value="7">7 секунд</option>
         <option value="10">10 секунд</option>
       </select>
     </div>
+    <div class="field">
+      <label for="silenceSeconds">Пауза конца фразы</label>
+      <select id="silenceSeconds" onchange="updateSettings()">
+        <option value="0.8">0,8 сек (быстро)</option>
+        <option value="1.2">1,2 сек (обычно)</option>
+        <option value="1.8">1,8 сек (спокойно)</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="micSensitivity">Чувствительность микрофона</label>
+      <select id="micSensitivity" onchange="updateSettings()">
+        <option value="normal">Обычная</option>
+        <option value="high">Высокая</option>
+        <option value="max">Максимальная</option>
+      </select>
+    </div>
+    <label class="check"><input type="checkbox" id="wakeToggle" onchange="updateSettings()" /><span>Активация по ключевому слову</span></label>
+    <div class="field">
+      <label for="wakeWordInput">Ключевое слово</label>
+      <input id="wakeWordInput" type="text" maxlength="40" placeholder="Нова" onchange="updateSettings()" />
+    </div>
+    <p class="small muted" id="wakeDiag" hidden></p>
   </div>
 
   <!-- ЗАМЕТКИ, НАПОМИНАНИЯ, КОМПЬЮТЕР -->
@@ -1772,6 +1810,8 @@
     let activeHoloKey = null;
     let notesCache = [];
     let remindersCache = [];
+    let profileCache = null;
+    let kaspiCitiesCache = {};
     let lastAnalogsData = null;
     let chatAttachment = null;  // { filename, data_b64 }
     let editingNoteName = null;
@@ -2494,12 +2534,21 @@
     }
 
     function setRecording(on) {
-      document.querySelectorAll('.mic-btn').forEach((b) => b.classList.toggle('recording', on));
+      const hint = on ? 'Завершить запись и отправить' : 'Сказать голосом';
+      document.querySelectorAll('.mic-btn').forEach((b) => {
+        b.classList.toggle('recording', on);
+        b.title = hint;
+      });
+      const orb = document.getElementById('coreOrb');
+      if (orb) orb.title = on ? hint : 'Нажми и говори';
     }
 
     function setControlsDisabled(disabled) {
-      document.querySelectorAll('.send-btn, .mic-btn, .attach-btn, .example, #newChatBtn, #coreOrb').forEach((el) => {
+      document.querySelectorAll('.send-btn, .attach-btn, .example, #newChatBtn').forEach((el) => {
         el.disabled = disabled;
+      });
+      document.querySelectorAll('.mic-btn, #coreOrb').forEach((el) => {
+        el.disabled = disabled && !isListening;
       });
       const showStop = disabled && !isListening;
       document.getElementById('stopChatBtn').hidden = !showStop;
@@ -2509,6 +2558,10 @@
     async function updateSettings() {
       const enabled = document.getElementById('ttsToggle').checked;
       syncTtsUi(enabled);
+      const wakeEnabled = Boolean(document.getElementById('wakeToggle')?.checked);
+      const wakeWord = (document.getElementById('wakeWordInput')?.value || '').trim() || 'Нова';
+      const silenceSec = parseFloat(document.getElementById('silenceSeconds')?.value || '1.2');
+      const micSens = document.getElementById('micSensitivity')?.value || 'high';
       try {
         await apiRequest('/api/settings', {
           method: 'POST',
@@ -2516,6 +2569,10 @@
             tts_enabled: enabled,
             stt_provider: document.getElementById('sttSelect').value,
             mic_seconds: parseInt(document.getElementById('micSeconds').value, 10),
+            wake_word_enabled: wakeEnabled,
+            wake_word: wakeWord,
+            silence_seconds: Number.isFinite(silenceSec) ? silenceSec : 1.2,
+            mic_sensitivity: micSens,
           }),
         });
       } catch (e) {
@@ -2804,7 +2861,11 @@
         isBusy = Boolean(data.busy);
         isListening = Boolean(data.listening);
         hasPendingConfirm = Boolean(data.pending_confirmation);
-        setStatus(data.status_text || 'Готов к работе', isBusy ? 'pulse' : '');
+        const wakeWordLabel = data.wake_word || 'Нова';
+        const shownStatus = !isBusy && !isListening && !hasPendingConfirm && data.wake_active
+          ? `Жду «${wakeWordLabel}»…`
+          : (data.status_text || 'Готов к работе');
+        setStatus(shownStatus, isBusy ? 'pulse' : '');
         document.getElementById('brand').classList.toggle('thinking', isBusy && !isListening && !hasPendingConfirm);
         setRecording(isListening);
 
@@ -2814,7 +2875,29 @@
           syncTtsUi(Boolean(data.tts_enabled));
           document.getElementById('sttSelect').value = data.stt_provider || 'auto';
           document.getElementById('micSeconds').value = String(data.mic_seconds || 5);
+          if (document.getElementById('silenceSeconds')) {
+            document.getElementById('silenceSeconds').value = String(data.silence_seconds ?? 1.2);
+          }
+          if (document.getElementById('micSensitivity')) {
+            document.getElementById('micSensitivity').value = data.mic_sensitivity || 'high';
+          }
+          if (document.getElementById('wakeToggle')) {
+            document.getElementById('wakeToggle').checked = Boolean(data.wake_word_enabled);
+          }
+          if (document.getElementById('wakeWordInput')) {
+            document.getElementById('wakeWordInput').value = data.wake_word || 'Нова';
+          }
           settingsInitialized = true;
+        }
+        const diagEl = document.getElementById('wakeDiag');
+        if (diagEl) {
+          const showDiag = Boolean(data.wake_active || data.listening || data.wake_word_enabled);
+          diagEl.hidden = !showDiag;
+          if (showDiag) {
+            const engineTag = data.stt_provider === 'windows' ? 'Windows' : (data.vosk_available ? 'Vosk локально' : 'Google');
+            const rmsText = `Микрофон: RMS ${Math.round(Number(data.mic_rms || 0))} (${engineTag})`;
+            diagEl.textContent = data.wake_last_heard ? `${rmsText} · услышал: «${data.wake_last_heard}»` : rmsText;
+          }
         }
 
         syncChatView(data.chat_log || [], isBusy, isListening, hasPendingConfirm, data.draft || '');
@@ -2869,6 +2952,7 @@
         const payload = {
           message: text,
           speak: document.getElementById('ttsToggle').checked,
+          active_project: selectedProjectSlug || '',
         };
         if (attach) payload.attachment = attach;
         await apiRequest('/api/chat', {
@@ -2890,18 +2974,30 @@
     }
 
     async function startVoice() {
+      if (isListening) {
+        try {
+          await apiRequest('/api/voice/stop', { method: 'POST' });
+          setStatus('Распознаю…', 'pulse');
+        } catch (e) {
+          showToast(e.message, 'error');
+        }
+        return;
+      }
       if (isBusy) return;
       stateEpoch++;
       isBusy = true;
       isListening = true;
       pulseStar();
       setRecording(true);
-      setStatus('Слушаю…', 'pulse');
+      setStatus('Жду речь…', 'pulse');
       setControlsDisabled(true);
       schedulePoll(400);
 
       try {
-        const res = await apiRequest('/api/voice', { method: 'POST' });
+        const res = await apiRequest('/api/voice', {
+          method: 'POST',
+          body: JSON.stringify({ active_project: selectedProjectSlug || '' }),
+        });
         if (!res.ok) {
           showToast(res.error || 'Речь не распознана.', 'error');
           isBusy = false;
@@ -3030,6 +3126,7 @@
       let missingBudget = 0;
       let hasAnyPrice = false;
       let canConsume = false;
+      let hasMissingWithoutPrice = false;
       const partsHtml = (p.parts || []).map((pt, i) => {
         const { need, have, missing } = partStock(pt);
         const unitPrice = Number(pt.price || 0);
@@ -3037,6 +3134,8 @@
           hasAnyPrice = true;
           totalBudget += unitPrice * need;
           missingBudget += unitPrice * missing;
+        } else if (missing > 0) {
+          hasMissingWithoutPrice = true;
         }
         if (have > 0) canConsume = true;
         if (editingPartIdx === i) {
@@ -3110,9 +3209,13 @@
             </div>
           </section>
           <section class="panel">
-            <div class="section-head">
+            <div class="section-head" style="flex-wrap:wrap;">
               <h3 style="margin:0;">Детали</h3>
-              ${canConsume ? `<button class="btn sm" onclick="uiConsumeProjectParts()">Списать из инвентаря</button>` : ''}
+              <div class="row" style="flex-wrap:wrap; gap:6px;">
+                <button class="btn sm" onclick="uiExportBom()">Экспорт BOM (.xlsx)</button>
+                ${hasMissingWithoutPrice ? `<button class="btn sm" id="estimateKaspiBtn" onclick="uiEstimateProjectCost()">Оценить на Kaspi</button>` : ''}
+                ${canConsume ? `<button class="btn sm" onclick="uiConsumeProjectParts()">Списать из инвентаря</button>` : ''}
+              </div>
             </div>
             ${budgetHtml}
             ${partsHtml}
@@ -3125,6 +3228,32 @@
             </div>
           </section>
         </div>
+        <section class="panel" style="margin-top:18px;">
+          <h3>Распиновка</h3>
+          <div class="pinout-wrap">
+            ${(p.pinout || []).length ? `
+              <table>
+                <thead><tr><th>Устройство</th><th>Контакт</th><th>Пин МК</th><th>Примечание</th><th><span class="visually-hidden">Удалить</span></th></tr></thead>
+                <tbody>
+                  ${(p.pinout || []).map((row, idx) => `
+                    <tr>
+                      <td>${escapeHtml(row.device || '')}</td>
+                      <td>${escapeHtml(row.pin || '')}</td>
+                      <td><strong>${escapeHtml(row.mcu_pin || '')}</strong></td>
+                      <td class="muted">${escapeHtml(row.notes || '')}</td>
+                      <td><button class="btn quiet danger sm square" title="Удалить строку" aria-label="Удалить строку" onclick="uiDeletePinout(${idx})">×</button></td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>` : '<p class="muted">Таблица распиновки пуста.</p>'}
+          </div>
+          <div class="form-line">
+            <input style="flex:1.4 1 180px;" id="pin-device" type="text" aria-label="Устройство" placeholder="Устройство (напр. HC-SR04)" />
+            <input style="flex:1 1 145px;" id="pin-name" type="text" aria-label="Контакт" placeholder="Контакт (TRIG)" />
+            <input style="flex:1 1 145px;" id="pin-mcu" type="text" aria-label="Пин МК" placeholder="Пин МК (GPIO5)" />
+            <input style="flex:1.4 1 160px;" id="pin-notes" type="text" aria-label="Примечание" placeholder="Примечание" />
+            <button class="btn" onclick="uiAddPinout()">Добавить</button>
+          </div>
+        </section>
         <div class="project-models" id="project-models"></div>
       `;
       document.getElementById('project-models').append(...modelsCache.filter((m) => m.project_slug === p.slug).map((m) => {
@@ -3374,6 +3503,69 @@
       try {
         const res = await apiRequest(`/api/projects/${encodeURIComponent(proj.slug)}/consume`, { method: 'POST' });
         showToast(res.message || 'Готово', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function uiExportBom() {
+      if (!selectedProjectSlug) return;
+      const a = document.createElement('a');
+      a.href = `/api/projects/${encodeURIComponent(selectedProjectSlug)}/export-bom`;
+      a.download = `BOM_${selectedProjectSlug}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showToast('Скачиваю BOM (.xlsx)', 'ok');
+    }
+
+    async function uiEstimateProjectCost() {
+      if (!selectedProjectSlug) return;
+      const btn = document.getElementById('estimateKaspiBtn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Ищу на Kaspi…';
+      }
+      try {
+        const res = await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/estimate-prices`, { method: 'POST' });
+        showToast(res.updated?.length ? `Обновлено цен: ${res.updated.length}` : 'Новых цен не найдено', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Оценить на Kaspi';
+        }
+      }
+    }
+
+    async function uiAddPinout() {
+      if (!selectedProjectSlug) return;
+      const device = document.getElementById('pin-device').value.trim();
+      const pin = document.getElementById('pin-name').value.trim();
+      const mcu_pin = document.getElementById('pin-mcu').value.trim();
+      const notes = document.getElementById('pin-notes').value.trim();
+      if (!device || !mcu_pin) return showToast('Укажи устройство и пин МК', 'error');
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/pinout`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'add', device, pin, mcu_pin, notes }),
+        });
+        showToast('Строка распиновки добавлена', 'ok');
+        await loadProjects();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function uiDeletePinout(idx) {
+      if (!selectedProjectSlug) return;
+      try {
+        await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/pinout`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'remove', index: idx }),
+        });
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3823,11 +4015,13 @@
         activeModel = null;
         document.getElementById('viewer-status').textContent = `${params.name}.stl, ещё не сохранена`;
         document.getElementById('btn-open-bambu-current').disabled = true;
+        hideInspectBox();
         partPreviewTimer = setTimeout(() => previewPart(part), 250);
         renderModelsList();
         return;
       }
       showCadNotes([]);
+      hideInspectBox();
       const round = ['cylinder', 'tube'].includes(params.shape);
       document.getElementById('cad-w-label').textContent = round ? 'Диаметр, мм' : 'Ширина, мм';
       document.getElementById('cad-d').disabled = round;
@@ -3838,6 +4032,50 @@
       document.getElementById('btn-open-bambu-current').disabled = true;
       window.nova3D?.updateParametricPreview(params, forceFit);
       renderModelsList();
+    }
+
+    function hideInspectBox() {
+      const box = document.getElementById('cad-inspect-box');
+      if (box) {
+        box.hidden = true;
+        box.replaceChildren();
+      }
+    }
+
+    async function inspectSelectedModel(m) {
+      const box = document.getElementById('cad-inspect-box');
+      if (!box || !m) return;
+      if (!/\.(stl|obj|3mf)$/i.test(m.filename || '')) return hideInspectBox();
+      box.hidden = false;
+      box.innerHTML = '<div class="small muted">Проверяю модель…</div>';
+      try {
+        const info = await apiRequest(`/api/models/inspect?project_slug=${encodeURIComponent(m.project_slug)}&filename=${encodeURIComponent(m.filename)}`);
+        if (activeModel !== m) return;
+        const ok = info.watertight && info.fits_bed && !(info.warnings || []).length;
+        const spool = getSpoolPrice();
+        const estCost = spool > 0 && info.grams_solid > 0 ? Math.round((info.grams_solid / 1000) * spool) : 0;
+        const warnHtml = (info.warnings || []).length
+          ? `<ul>${info.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`
+          : '';
+        box.innerHTML = `
+          <div class="row" style="justify-content:space-between;">
+            <strong>Проверка печати</strong>
+            <span class="badge ${ok ? 'ok' : 'miss'}">${ok ? 'Готова' : 'Замечания'}</span>
+          </div>
+          <div class="cad-inspect-grid">
+            <span>Размер: <strong>${(info.size || [0, 0, 0]).join('×')} мм</strong></span>
+            <span>Сетка: <strong>${info.watertight ? 'замкнута' : 'есть дыры'}</strong></span>
+            <span>Треугольников: <strong>${Number(info.triangles || 0).toLocaleString('ru-RU')}</strong></span>
+            <span>Объём: <strong>${Number(info.volume_cm3 || 0)} см³</strong></span>
+            <span>Вес (100%): <strong>${Number(info.grams_solid || 0)} г</strong></span>
+            <span>${estCost > 0 ? `Пластик: <strong>~${estCost.toLocaleString('ru-RU')} ₸</strong>` : `Стол: <strong>${info.fits_bed ? 'влезает' : 'не влезает'}</strong>`}</span>
+          </div>
+          ${warnHtml}
+        `;
+      } catch (e) {
+        if (activeModel !== m) return;
+        box.innerHTML = `<div class="small muted">${escapeHtml(e.message)}</div>`;
+      }
     }
 
     async function selectModel(idx) {
@@ -3853,6 +4091,7 @@
         showToast('Просмотр 3D ещё загружается', 'error');
       }
       renderModelsList();
+      inspectSelectedModel(m);
       if (m.part_spec) {
         await loadPartsCatalog();
         if (activeModel !== m) return;
@@ -4227,6 +4466,12 @@
           title.textContent = 'Компьютер';
           const data = await apiRequest('/api/status');
           body.innerHTML = `<div class="panel"><pre>${escapeHtml(String(data.status || '').replace('::', ':'))}</pre></div>`;
+        } else if (mode === 'profile') {
+          title.textContent = 'Профиль';
+          const data = await apiRequest('/api/profile');
+          profileCache = data.profile || {};
+          kaspiCitiesCache = data.kaspi_cities || {};
+          renderProfileDrawer();
         }
       } catch (e) {
         body.innerHTML = `<p class="error-text">${escapeHtml(e.message)}</p>`;
@@ -4329,7 +4574,10 @@
       const listHtml = remindersCache.map((r, i) => `
         <article class="panel row">
           <div class="grow">
-            <div class="small muted">${escapeHtml(r.due_at || '')}</div>
+            <div class="row" style="gap:6px; flex-wrap:wrap;">
+              <span class="small muted">${escapeHtml(r.due_at || '')}</span>
+              ${r.repeat_label ? `<span class="badge">${escapeHtml(r.repeat_label)}</span>` : ''}
+            </div>
             <div class="note-text" style="margin:0;">${escapeHtml(r.text || '')}</div>
           </div>
           <button class="btn quiet danger sm" onclick="deleteReminderByIdx(${i})">Удалить</button>
@@ -4341,6 +4589,15 @@
           <div class="form-grid">
             <div class="field"><label for="rem-min-inp">Через сколько минут</label><input id="rem-min-inp" type="number" min="1" /></div>
             <div class="field"><label for="rem-time-inp">или во сколько</label><input id="rem-time-inp" type="text" placeholder="18:30" /></div>
+            <div class="field full">
+              <label for="rem-repeat-inp">Повтор</label>
+              <select id="rem-repeat-inp">
+                <option value="">Один раз</option>
+                <option value="daily">Каждый день</option>
+                <option value="weekdays">По будням</option>
+                <option value="weekly">Каждую неделю</option>
+              </select>
+            </div>
           </div>
           <button class="btn primary" onclick="addReminder()">Добавить напоминание</button>
         </div>
@@ -4352,15 +4609,117 @@
       const text = document.getElementById('rem-text-inp').value.trim();
       const minutes = Number(document.getElementById('rem-min-inp').value || 0);
       const time_hhmm = document.getElementById('rem-time-inp').value.trim();
+      const repeat = document.getElementById('rem-repeat-inp')?.value || '';
       if (!text) return showToast('Введи текст напоминания', 'error');
       if (!minutes && !time_hhmm) return showToast('Укажи минуты или время ЧЧ:ММ', 'error');
       try {
         await apiRequest('/api/reminders', {
           method: 'POST',
-          body: JSON.stringify({ text, minutes, time_hhmm }),
+          body: JSON.stringify({ text, minutes, time_hhmm, repeat }),
         });
         showToast('Напоминание добавлено', 'ok');
         await openDrawer('reminders', true);
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    function renderProfileDrawer() {
+      const body = document.getElementById('drawer-body');
+      const p = profileCache || {};
+      const cities = Object.entries(kaspiCitiesCache || {});
+      const cityOptions = cities.map(([name, id]) =>
+        `<option value="${escapeHtml(id)}" ${String(p.kaspi_city_id || '') === String(id) ? 'selected' : ''}>${escapeHtml(name)}</option>`
+      ).join('');
+      const apps = Object.entries(p.custom_apps || {});
+      const appsHtml = apps.length
+        ? apps.map(([name, path]) => `
+            <div class="custom-app-row">
+              <div class="grow" style="min-width:0;">
+                <strong class="clip" style="display:block;">${escapeHtml(name)}</strong>
+                <div class="small muted clip" title="${escapeHtml(path)}">${escapeHtml(path)}</div>
+              </div>
+              <button class="btn quiet danger sm square" title="Удалить программу" aria-label="Удалить программу" onclick="removeProfileAppByIdx(${apps.indexOf(apps.find(([n]) => n === name))})">×</button>
+            </div>`).join('')
+        : '<p class="small muted">Своих программ пока нет.</p>';
+
+      body.innerHTML = `
+        <div class="panel stack">
+          <div class="field"><label for="prof-printer">3D-принтер</label><input id="prof-printer" type="text" value="${escapeHtml(p.printer || '')}" /></div>
+          <div class="form-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
+            <div class="field"><label for="prof-bed-x">Стол X, мм</label><input id="prof-bed-x" type="number" min="50" max="1000" value="${Number(p.bed_x || 256)}" /></div>
+            <div class="field"><label for="prof-bed-y">Стол Y, мм</label><input id="prof-bed-y" type="number" min="50" max="1000" value="${Number(p.bed_y || 256)}" /></div>
+            <div class="field"><label for="prof-bed-z">Стол Z, мм</label><input id="prof-bed-z" type="number" min="50" max="1000" value="${Number(p.bed_z || 256)}" /></div>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label for="prof-filament">Пластик</label><input id="prof-filament" type="text" value="${escapeHtml(p.filament || '')}" /></div>
+            <div class="field"><label for="prof-nozzle">Сопло, мм</label><input id="prof-nozzle" type="number" step="0.1" min="0.1" max="2" value="${Number(p.nozzle || 0.4)}" /></div>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label for="prof-city">Город (погода)</label><input id="prof-city" type="text" value="${escapeHtml(p.city || '')}" /></div>
+            <div class="field"><label for="prof-kaspi-city">Город Kaspi</label><select id="prof-kaspi-city">${cityOptions}</select></div>
+          </div>
+          <div class="field"><label for="prof-controllers">Контроллеры</label><input id="prof-controllers" type="text" value="${escapeHtml(p.controllers || '')}" /></div>
+          <div class="field"><label for="prof-notes">Заметки о себе / мастерской</label><textarea id="prof-notes" rows="2">${escapeHtml(p.notes || '')}</textarea></div>
+          <button class="btn primary" onclick="saveProfileForm()">Сохранить профиль</button>
+        </div>
+        <div class="panel stack">
+          <h3>Свои программы</h3>
+          <div id="prof-apps-list">${appsHtml}</div>
+          <div class="field"><label for="prof-app-name">Название</label><input id="prof-app-name" type="text" placeholder="kicad" /></div>
+          <div class="field"><label for="prof-app-path">Путь к .exe</label><input id="prof-app-path" type="text" placeholder="C:\\Program Files\\..." /></div>
+          <button class="btn" onclick="addProfileApp()">Добавить программу</button>
+        </div>
+      `;
+    }
+
+    async function saveProfileForm() {
+      const payload = {
+        printer: document.getElementById('prof-printer').value.trim(),
+        bed_x: Number(document.getElementById('prof-bed-x').value || 256),
+        bed_y: Number(document.getElementById('prof-bed-y').value || 256),
+        bed_z: Number(document.getElementById('prof-bed-z').value || 256),
+        filament: document.getElementById('prof-filament').value.trim(),
+        nozzle: Number(document.getElementById('prof-nozzle').value || 0.4),
+        city: document.getElementById('prof-city').value.trim(),
+        kaspi_city_id: document.getElementById('prof-kaspi-city').value,
+        controllers: document.getElementById('prof-controllers').value.trim(),
+        notes: document.getElementById('prof-notes').value.trim(),
+      };
+      try {
+        const res = await apiRequest('/api/profile', { method: 'POST', body: JSON.stringify(payload) });
+        profileCache = res.profile || payload;
+        showToast('Профиль сохранён', 'ok');
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function addProfileApp() {
+      const name = document.getElementById('prof-app-name').value.trim();
+      const exePath = document.getElementById('prof-app-path').value.trim();
+      if (!name || !exePath) return showToast('Укажи название и путь к файлу', 'error');
+      const apps = { ...(profileCache?.custom_apps || {}), [name]: exePath };
+      try {
+        const res = await apiRequest('/api/profile', { method: 'POST', body: JSON.stringify({ custom_apps: apps }) });
+        profileCache = res.profile;
+        showToast('Программа добавлена в профиль', 'ok');
+        renderProfileDrawer();
+      } catch (e) {
+        showToast(e.message, 'error');
+      }
+    }
+
+    async function removeProfileAppByIdx(idx) {
+      const names = Object.keys(profileCache?.custom_apps || {});
+      const name = names[idx];
+      if (!name) return;
+      const apps = { ...(profileCache?.custom_apps || {}) };
+      delete apps[name];
+      try {
+        const res = await apiRequest('/api/profile', { method: 'POST', body: JSON.stringify({ custom_apps: apps }) });
+        profileCache = res.profile;
+        renderProfileDrawer();
       } catch (e) {
         showToast(e.message, 'error');
       }
@@ -4394,6 +4753,7 @@
         ['3D-модели', 'Раздел', go('cad')], ['Цены на детали', 'Раздел', go('prices')], ['Инвентарь', 'Раздел', go('inventory')],
         ['Заметки', 'Панель', () => openDrawer('notes', true)], ['Напоминания', 'Панель', () => openDrawer('reminders', true)],
         ['Компьютер', 'Панель', () => openDrawer('status', true)],
+        ['Профиль', 'Панель', () => openDrawer('profile', true)],
         ['Новый проект', 'Действие', () => { switchScreen('projects'); toggleNewProject(true); }],
         ...projectsCache.map((p) => [p.name || p.slug, 'Проект', () => { selectedProjectSlug = p.slug; renderProjectSelect(); switchScreen('projects'); }]),
         ...modelsCache.map((m) => [m.filename, 'Модель', () => showModel(m)]),

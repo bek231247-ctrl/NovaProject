@@ -219,3 +219,29 @@ def test_confirmations_aligned_for_read_note_and_mutating_tools(srv, monkeypatch
     assert "отменено" in srv.manage_project_parts("Тест", "add", "SG90", 2)
     assert "отменено" in srv.change_3d_model("reach=80", "крючок")
     assert len(asked) == 3
+
+
+def test_new_parts_aliases_and_inspect_stl(srv, client):
+    assert asks_for_part("сделай муфту с вала 5 мм на вал 8 мм") == "coupler"
+    assert asks_for_part("нужен держатель 18650 на 2 ячейки") == "battery18650"
+    assert asks_for_part("спроектируй крепление для hc-sr04") == "hcsr04"
+    assert asks_for_part("сделай крепление экрана oled 0.96") == "oled"
+    assert asks_for_part("нужна кабельная клипса на 3 канала") == "clip"
+
+    # Проверка coupler через read_params (порядок вал 1 / вал 2 до вал)
+    vals, probs = parts.read_params("coupler", "вал 1=6; вал 2=10")
+    assert vals == {"shaft1": 6.0, "shaft2": 10.0} and probs == []
+
+    # Проверка inspect_stl на нормальной модели и на огромной (не влезает на стол)
+    srv.design_part("coupler", "муфта", "shaft1=5; shaft2=8")
+    stl_path = srv.PROJECTS_DIR / "_general" / "models" / "муфта.stl"
+    info = parts.inspect_stl(stl_path, bed=(256, 256, 256))
+    assert info["watertight"] and info["fits_bed"] and info["triangles"] > 0 and info["volume_cm3"] > 0
+    big_info = parts.inspect_stl(stl_path, bed=(10, 10, 10))
+    assert not big_info["fits_bed"] and any("не помещается" in w.lower() for w in big_info["warnings"])
+
+    res = client.get("/api/models/inspect?project_slug=_general&filename=муфта.stl")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["ok"] and body["watertight"] and body["fits_bed"] and body["estimated_cost_kzt"] >= 0
+    assert client.get("/api/models/inspect?project_slug=_general&filename=нет.stl").status_code == 404

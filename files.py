@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 from xml.sax.saxutils import escape
 
 FOLDER = "папка"
-TYPES = ("docx", "xlsx", "txt", "md", "csv", FOLDER)
+TYPES = ("docx", "xlsx", "pdf", "txt", "md", "csv", FOLDER)
 
 _CREATE = re.compile(r"\b(?:созда(?:й|йте|ть|шь)|сдела(?:й|йте|ть|ешь)|сохрани\w*|запиши\w*|заведи)\b", re.IGNORECASE)
 # Порядок важен: «текстовый документ» это txt, а просто «документ» уже Word
@@ -90,8 +90,102 @@ def build(file_type: str, content: str) -> bytes:
         return _docx(content)
     if file_type == "xlsx":
         return _xlsx(content)
+    if file_type == "pdf":
+        return _pdf(content)
     # С этой меткой Excel открывает русский csv без кракозябр
     return content.encode("utf-8-sig" if file_type == "csv" else "utf-8")
+
+
+def _load_pdf_font(size: int, bold: bool = False) -> Any:
+    from pathlib import Path
+    from PIL import ImageFont
+
+    windir = Path("C:/Windows/Fonts")
+    candidates = ("segoeuib.ttf", "arialbd.ttf") if bold else ("segoeui.ttf", "arial.ttf")
+    for name in candidates:
+        fp = windir / name
+        if fp.exists():
+            try:
+                return ImageFont.truetype(str(fp), size=size)
+            except Exception:
+                continue
+    return ImageFont.load_default()
+
+
+def _wrap_pdf_line(draw: Any, text: str, font: Any, max_width: int) -> List[str]:
+    if not text:
+        return [""]
+    words = text.split(" ")
+    lines: List[str] = []
+    current = ""
+    for word in words:
+        candidate = word if not current else f"{current} {word}"
+        if draw.textlength(candidate, font=font) <= max_width:
+            current = candidate
+            continue
+        if current:
+            lines.append(current)
+            current = ""
+        # Длинное слово без пробелов режем посимвольно
+        if draw.textlength(word, font=font) <= max_width:
+            current = word
+        else:
+            chunk = ""
+            for ch in word:
+                if draw.textlength(chunk + ch, font=font) <= max_width:
+                    chunk += ch
+                else:
+                    if chunk:
+                        lines.append(chunk)
+                    chunk = ch
+            current = chunk
+    if current:
+        lines.append(current)
+    return lines or [""]
+
+
+def _pdf(content: str) -> bytes:
+    """Рендерит русский текст в многостраничный PDF (A4, 150 DPI) через Pillow."""
+    from PIL import Image, ImageDraw
+
+    width, height, margin = 1240, 1754, 100
+    max_w = width - 2 * margin
+    body_font = _load_pdf_font(26, bold=False)
+    h1_font = _load_pdf_font(40, bold=True)
+    h2_font = _load_pdf_font(32, bold=True)
+    pages: List[Any] = []
+
+    def new_page() -> tuple[Any, Any, int]:
+        img = Image.new("RGB", (width, height), "white")
+        return img, ImageDraw.Draw(img), margin
+
+    page, draw, y = new_page()
+    for raw_line in (content.splitlines() or [""]):
+        heading = re.match(r"^\s*(#{1,6})\s+(.*)", raw_line)
+        if heading:
+            level = len(heading[1])
+            font = h1_font if level == 1 else h2_font
+            line_h = 54 if level == 1 else 44
+            text = heading[2].replace("**", "").strip()
+            if y > margin:
+                y += 12
+        else:
+            font = body_font
+            line_h = 38
+            text = re.sub(r"^(\s*)[-*•]\s+", r"\1• ", raw_line).replace("**", "")
+
+        for wrapped in _wrap_pdf_line(draw, text, font, max_w):
+            if y + line_h > height - margin:
+                pages.append(page)
+                page, draw, y = new_page()
+            if wrapped:
+                draw.text((margin, y), wrapped, fill="#1a1a1a", font=font)
+            y += line_h if wrapped else line_h // 2
+
+    pages.append(page)
+    out = io.BytesIO()
+    pages[0].save(out, format="PDF", save_all=True, append_images=pages[1:], resolution=150.0)
+    return out.getvalue()
 
 
 _HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'

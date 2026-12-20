@@ -270,17 +270,22 @@ def _extract_kaspi_from_dom(page: Any, limit: int) -> list[dict[str, Any]]:
     return items
 
 
-def _with_kaspi_city(url: str) -> str:
-    """Добавляет параметр города ?c=KASPI_CITY_ID к URL товара Kaspi."""
+def _with_kaspi_city(url: str, city_id: str = KASPI_CITY_ID) -> str:
+    """Добавляет параметр города ?c=city_id к URL товара Kaspi."""
     parsed = urllib.parse.urlsplit(url)
     qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
     if "c" not in qs:
-        qs["c"] = [KASPI_CITY_ID]
+        qs["c"] = [city_id or KASPI_CITY_ID]
     new_query = urllib.parse.urlencode(qs, doseq=True)
     return urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, parsed.path, new_query, parsed.fragment))
 
 
-def _enrich_kaspi_delivery_top_n(context: Any, items: list[dict[str, Any]], top_n: int = 3) -> None:
+def _enrich_kaspi_delivery_top_n(
+    context: Any,
+    items: list[dict[str, Any]],
+    top_n: int = 3,
+    city_id: str = KASPI_CITY_ID,
+) -> None:
     """Дозагружает срок доставки первого (самого дешёвого) продавца для топ-N карточек Kaspi."""
     candidates = [
         it for it in items
@@ -297,7 +302,7 @@ def _enrich_kaspi_delivery_top_n(context: Any, items: list[dict[str, Any]], top_
     try:
         for it in candidates:
             try:
-                target_url = _with_kaspi_city(it["url"])
+                target_url = _with_kaspi_city(it["url"], city_id=city_id)
                 resp = page.goto(target_url, wait_until="domcontentloaded", timeout=6500)
                 if resp is not None and resp.status in (403, 429):
                     continue
@@ -556,6 +561,7 @@ def _scrape_single_store_thread(
     model_name: str,
     limit: int,
     enrich_top_n: int = 3,
+    city_id: str = KASPI_CITY_ID,
 ) -> tuple[list[dict[str, Any]], str | None]:
     """Запускает отдельный поток Playwright для одной площадки с быстрым выходом при 403/429."""
     from playwright.sync_api import sync_playwright
@@ -592,7 +598,7 @@ def _scrape_single_store_thread(
                     context.add_cookies([
                         {
                             "name": "kaspi.storefront.cookie.city",
-                            "value": KASPI_CITY_ID,
+                            "value": city_id or KASPI_CITY_ID,
                             "domain": ".kaspi.kz",
                             "path": "/",
                         }
@@ -673,7 +679,7 @@ def _scrape_single_store_thread(
 
                     if items and store_name == "Kaspi" and enrich_top_n > 0:
                         items_sorted_local = sorted(items, key=lambda x: x["price_kzt"])
-                        _enrich_kaspi_delivery_top_n(context, items_sorted_local, top_n=enrich_top_n)
+                        _enrich_kaspi_delivery_top_n(context, items_sorted_local, top_n=enrich_top_n, city_id=city_id)
 
                 context.close()
             finally:
@@ -697,10 +703,12 @@ def search_marketplaces(
     model_name: str = "qwen3.5:4b",
     limit_per_store: int = 6,
     enrich_top_n: int = 3,
+    city_id: str = KASPI_CITY_ID,
 ) -> dict[str, Any]:
     """Ищет предложения на Kaspi с кэшем, ранним выходом и дозагрузкой доставки для топ-N."""
+    effective_city = (city_id or KASPI_CITY_ID).strip() or KASPI_CITY_ID
     query = f"{part_name.strip()} {specs.strip()}".strip()
-    cache_key = f"{query.lower()}::city{KASPI_CITY_ID}::top{enrich_top_n}"
+    cache_key = f"{query.lower()}::city{effective_city}::top{enrich_top_n}"
 
     cached = _SEARCH_CACHE.get(cache_key)
     if cached and (time.time() - cached[0] < CACHE_TTL_SECONDS):
@@ -749,6 +757,7 @@ def search_marketplaces(
                 model_name,
                 limit_per_store,
                 enrich_top_n,
+                effective_city,
             )
             for store_name, url, keywords, extractor, dom_extractor in targets
         ]
