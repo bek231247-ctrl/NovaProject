@@ -82,6 +82,10 @@
     .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px 16px; font: 600 25px/1 var(--display); }
     .brand svg { color: var(--filament); flex-shrink: 0; }
     .brand.thinking svg { animation: starTurn 1.6s ease-in-out infinite; }
+    .lang-switch { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 8px; background: var(--base); border: 1px solid var(--line); flex-shrink: 0; }
+    .lang-btn { min-height: 26px; padding: 2px 7px; border: 0; border-radius: 6px; background: none; color: var(--text-2); font: 600 12px/1 var(--body); letter-spacing: 0.02em; }
+    .lang-btn:hover { color: var(--text); }
+    .lang-btn[aria-pressed="true"] { background: var(--raised-2); color: var(--text); }
     .find-btn { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; margin-bottom: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--base); color: var(--text-2); text-align: left; }
     .find-btn:hover { border-color: var(--control); color: var(--text); }
     .find-btn .icon { width: 18px; height: 18px; }
@@ -347,12 +351,13 @@
     .cad-side section + section { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); }
     .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
     .section-head h2 { margin: 0; font-size: 18px; }
-    .cad-actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px; margin-top: 16px; }
+    .cad-actions { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 8px; margin-top: 16px; }
     .cad-notes { margin: 14px 0 0; padding-left: 18px; font-size: 14px; color: var(--text-2); }
     .cad-notes li + li { margin-top: 4px; }
     .cad-inspect { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--raised); font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
     .cad-inspect[hidden] { display: none; }
-    .cad-inspect-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; color: var(--text-2); }
+    .cad-inspect-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; color: var(--text-2); }
+    .cad-inspect-grid span { overflow-wrap: anywhere; }
     .cad-inspect-grid strong { color: var(--text); font-weight: 600; }
     .cad-inspect ul { margin: 2px 0 0; padding-left: 18px; color: var(--filament); }
     .pinout-wrap { overflow-x: auto; margin-top: 6px; }
@@ -396,7 +401,7 @@
     .note-text { margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .drawer pre { white-space: pre-wrap; font: inherit; line-height: 1.9; }
 
-    .settings-popover { position: fixed; left: 232px; bottom: 16px; z-index: 45; width: 310px; padding: 20px; display: none; flex-direction: column; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 44px rgba(8, 14, 22, 0.55); }
+    .settings-popover { position: fixed; left: 232px; bottom: 16px; z-index: 45; width: 310px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 20px; display: none; flex-direction: column; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 44px rgba(8, 14, 22, 0.55); }
     .settings-popover.open { display: flex; }
 
     .palette { width: min(640px, calc(100vw - 32px)); max-height: 66vh; margin: 12vh auto auto; padding: 0; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--text); box-shadow: 0 24px 70px rgba(8, 14, 22, 0.65); overflow: hidden; }
@@ -451,8 +456,10 @@
       .app-shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
       .sidebar { flex-direction: row; align-items: center; overflow-x: auto; padding: 8px; }
       .sidebar nav { display: flex; flex-shrink: 0; }
-      .brand { padding: 0 6px; }
-      .brand span, .nav-gap, .project-pick label, .find-btn span { display: none; }
+      .brand { padding: 0 6px; gap: 6px; flex-shrink: 0; }
+      .brand > span, .nav-gap, .project-pick label, .find-btn span { display: none; }
+      .lang-switch { margin-left: 0; }
+      .lang-btn { min-height: 24px; padding: 2px 5px; font-size: 11px; }
       .find-btn { width: 40px; flex-shrink: 0; margin: 0; justify-content: center; }
       .project-pick { padding: 0; flex-shrink: 0; width: 140px; }
       .nav-btn { width: auto; flex-shrink: 0; white-space: nowrap; }
@@ -487,57 +494,61 @@
       <div class="brand" id="brand">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.8C12.9 7.8 16.2 11.1 22.2 12C16.2 12.9 12.9 16.2 12 22.2C11.1 16.2 7.8 12.9 1.8 12C7.8 11.1 11.1 7.8 12 1.8Z"/></svg>
         <span id="assistantName">Nova</span>
+        <div class="lang-switch" id="langSwitch" role="group" data-i18n-aria="lang_switch" aria-label="Язык интерфейса">
+          <button type="button" class="lang-btn" data-lang="ru" aria-pressed="true" onclick="setLanguage('ru')">RU</button>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false" onclick="setLanguage('en')">EN</button>
+        </div>
       </div>
 
-      <button class="find-btn" onclick="openPalette()" title="Найти или спросить (Ctrl+K)" aria-label="Найти или спросить">
-        <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span>Найти</span><kbd>Ctrl K</kbd>
+      <button class="find-btn" onclick="openPalette()" data-i18n-title="find_title" data-i18n-aria="find_aria" title="Найти или спросить (Ctrl+K)" aria-label="Найти или спросить">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><span data-i18n="find">Найти</span><kbd>Ctrl K</kbd>
       </button>
 
       <div class="project-pick">
-        <label for="projectSelect">Текущий проект</label>
+        <label for="projectSelect" data-i18n="current_project">Текущий проект</label>
         <select id="projectSelect" onchange="onProjectChange(this.value)"><option value="">Загрузка…</option></select>
       </div>
 
-      <nav aria-label="Разделы">
-        <button class="nav-btn active" data-screen="overview" title="Главная" onclick="switchScreen('overview')">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span>Главная</span>
+      <nav data-i18n-aria="nav_sections" aria-label="Разделы">
+        <button class="nav-btn active" data-screen="overview" data-i18n-title="nav_overview" title="Главная" onclick="switchScreen('overview')">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg><span data-i18n="nav_overview">Главная</span>
         </button>
-        <button class="nav-btn" data-screen="chat" title="Чат" onclick="switchScreen('chat')">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Чат</span>
+        <button class="nav-btn" data-screen="chat" data-i18n-title="nav_chat" title="Чат" onclick="switchScreen('chat')">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span data-i18n="nav_chat">Чат</span>
         </button>
-        <button class="nav-btn" data-screen="projects" title="Проекты" onclick="switchScreen('projects')">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M9 5h11M9 12h11M9 19h11"/><path d="M3.5 5l1 1 2-2M3.5 12l1 1 2-2M3.5 19l1 1 2-2"/></svg><span>Проекты</span>
+        <button class="nav-btn" data-screen="projects" data-i18n-title="nav_projects" title="Проекты" onclick="switchScreen('projects')">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M9 5h11M9 12h11M9 19h11"/><path d="M3.5 5l1 1 2-2M3.5 12l1 1 2-2M3.5 19l1 1 2-2"/></svg><span data-i18n="nav_projects">Проекты</span>
         </button>
-        <button class="nav-btn" data-screen="cad" title="3D-модели" onclick="switchScreen('cad')">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span>3D-модели</span>
+        <button class="nav-btn" data-screen="cad" data-i18n-title="nav_cad" title="3D-модели" onclick="switchScreen('cad')">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg><span data-i18n="nav_cad">3D-модели</span>
         </button>
-        <button class="nav-btn" data-screen="prices" title="Цены на детали" onclick="switchScreen('prices')">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.3"/></svg><span>Цены на детали</span>
+        <button class="nav-btn" data-screen="prices" data-i18n-title="nav_prices" title="Цены на детали" onclick="switchScreen('prices')">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="8" cy="8" r="1.3"/></svg><span data-i18n="nav_prices">Цены на детали</span>
         </button>
-        <button class="nav-btn" data-screen="inventory" title="Инвентарь" onclick="switchScreen('inventory')">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/></svg><span>Инвентарь</span>
+        <button class="nav-btn" data-screen="inventory" data-i18n-title="nav_inventory" title="Инвентарь" onclick="switchScreen('inventory')">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M3 4h18v5H3zM5 9v11h14V9M10 13h4"/></svg><span data-i18n="nav_inventory">Инвентарь</span>
         </button>
       </nav>
 
       <div class="nav-gap"></div>
 
-      <nav aria-label="Боковые панели">
-        <button class="nav-btn" data-drawer="notes" title="Заметки" onclick="openDrawer('notes')">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span>Заметки</span>
+      <nav data-i18n-aria="nav_drawers" aria-label="Боковые панели">
+        <button class="nav-btn" data-drawer="notes" data-i18n-title="nav_notes" title="Заметки" onclick="openDrawer('notes')">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg><span data-i18n="nav_notes">Заметки</span>
         </button>
-        <button class="nav-btn" data-drawer="reminders" title="Напоминания" onclick="openDrawer('reminders')">
-          <svg class="icon" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span>Напоминания</span>
+        <button class="nav-btn" data-drawer="reminders" data-i18n-title="nav_reminders" title="Напоминания" onclick="openDrawer('reminders')">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span data-i18n="nav_reminders">Напоминания</span>
         </button>
-        <button class="nav-btn" data-drawer="status" title="Компьютер" onclick="openDrawer('status')">
-          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg><span>Компьютер</span>
+        <button class="nav-btn" data-drawer="status" data-i18n-title="nav_status" title="Компьютер" onclick="openDrawer('status')">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg><span data-i18n="nav_status">Компьютер</span>
         </button>
-        <button class="nav-btn" data-drawer="profile" title="Профиль" onclick="openDrawer('profile')">
-          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><span>Профиль</span>
+        <button class="nav-btn" data-drawer="profile" data-i18n-title="nav_profile" title="Профиль" onclick="openDrawer('profile')">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/></svg><span data-i18n="nav_profile">Профиль</span>
         </button>
       </nav>
 
       <div class="nav-bottom">
-        <button class="nav-btn" id="settingsBtn" title="Голос" aria-expanded="false" aria-controls="settingsPopover" onclick="toggleSettings(event)">
+        <button class="nav-btn" id="settingsBtn" data-i18n-title="voice" title="Голос" aria-expanded="false" aria-controls="settingsPopover" onclick="toggleSettings(event)">
           <svg class="icon" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4z"/><path id="voiceOnMark" d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/><path id="voiceOffMark" d="M22 9l-6 6M16 9l6 6" style="display:none;"/></svg><span id="voiceLabel">Голос</span>
         </button>
         <div class="status" role="status"><span class="status-dot" id="statusDot"></span><span id="statusText">Подключение…</span></div>
@@ -546,25 +557,25 @@
 
     <main class="workspace">
       <!-- ГЛАВНАЯ: СТОЛ ПРИНТЕРА -->
-      <section id="screen-overview" class="screen active stage-light" aria-label="Главная">
+      <section id="screen-overview" class="screen active stage-light" data-i18n-aria="nav_overview" aria-label="Главная">
         <div class="map-viewport">
           <div class="map-stage" id="mapStage">
             <canvas id="holo-canvas" aria-hidden="true"></canvas>
 
             <div class="map-col">
               <article class="mm-node" id="node-next">
-                <div class="mm-head"><h3>Следующий шаг</h3></div>
+                <div class="mm-head"><h3 data-i18n="next_step">Следующий шаг</h3></div>
                 <div class="mm-body" id="mm-next-body"></div>
               </article>
               <article class="mm-node" id="node-project">
-                <div class="mm-head"><h3>Проект</h3><button class="btn quiet sm" onclick="switchScreen('projects')">Открыть</button></div>
+                <div class="mm-head"><h3 data-i18n="project">Проект</h3><button class="btn quiet sm" data-i18n="open" onclick="switchScreen('projects')">Открыть</button></div>
                 <div class="mm-body">
                   <div id="mm-brief-body"></div>
                   <div id="mm-plan-body" class="stack" style="gap:8px;"></div>
                 </div>
               </article>
               <article class="mm-node" id="node-telemetry">
-                <div class="mm-head"><h3>Напоминания</h3><button class="btn quiet sm" onclick="openDrawer('reminders')">Добавить</button></div>
+                <div class="mm-head"><h3 data-i18n="nav_reminders">Напоминания</h3><button class="btn quiet sm" data-i18n="add" onclick="openDrawer('reminders')">Добавить</button></div>
                 <div class="mm-body" id="mm-telemetry-body"></div>
               </article>
             </div>
@@ -575,46 +586,46 @@
                 <div id="mm-model-note" class="small muted"></div>
                 <div id="mm-files-body"></div>
                 <div class="model-tools">
-                  <button class="btn sm" onclick="openHoloInCad()">Рассмотреть</button>
-                  <button class="btn sm" id="holoBambuBtn" onclick="openHoloInBambu()">Открыть в Bambu Studio</button>
-                  <div class="swatches" role="group" aria-label="Цвет пластика"></div>
+                  <button class="btn sm" data-i18n="inspect_model" onclick="openHoloInCad()">Рассмотреть</button>
+                  <button class="btn sm" id="holoBambuBtn" data-i18n="open_bambu" onclick="openHoloInBambu()">Открыть в Bambu Studio</button>
+                  <div class="swatches" role="group" data-i18n-aria="filament_color" aria-label="Цвет пластика"></div>
                 </div>
               </div>
             </div>
 
             <div class="map-col">
               <article class="mm-node" id="node-parts">
-                <div class="mm-head"><h3>Детали проекта</h3><button class="btn quiet sm" onclick="switchScreen('inventory')">Инвентарь</button></div>
+                <div class="mm-head"><h3 data-i18n="project_parts">Детали проекта</h3><button class="btn quiet sm" data-i18n="nav_inventory" onclick="switchScreen('inventory')">Инвентарь</button></div>
                 <div class="mm-body">
                   <div id="mm-parts-body" class="stack" style="gap:6px;"></div>
                   <div id="mm-analogs-body" class="price-find"></div>
                 </div>
               </article>
               <article class="mm-node" id="node-notes">
-                <div class="mm-head"><h3>Идеи и заметки</h3><button class="btn quiet sm" onclick="openDrawer('notes')">Все</button></div>
+                <div class="mm-head"><h3 data-i18n="ideas_notes">Идеи и заметки</h3><button class="btn quiet sm" data-i18n="all" onclick="openDrawer('notes')">Все</button></div>
                 <div class="mm-body" id="mm-notes-body"></div>
               </article>
             </div>
           </div>
         </div>
-        <button class="btn sm map-reset" id="mapReset" onclick="resetMapLayout()" hidden>Вернуть карточки на место</button>
+        <button class="btn sm map-reset" id="mapReset" data-i18n="reset_cards" onclick="resetMapLayout()" hidden>Вернуть карточки на место</button>
 
         <div class="composer-shell">
           <div class="console">
             <div class="core-node" id="node-core">
-              <button class="core-orb" id="coreOrb" onclick="startVoice()" aria-label="Сказать голосом" title="Нажми и говори">
+              <button class="core-orb" id="coreOrb" onclick="startVoice()" data-i18n-aria="speak_voice" data-i18n-title="orb_title" aria-label="Сказать голосом" title="Нажми и говори">
                 <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.2C12.9 7.6 16.4 11.1 22.8 12C16.4 12.9 12.9 16.4 12 22.8C11.1 16.4 7.6 12.9 1.2 12C7.6 11.1 11.1 7.6 12 1.2Z"/></svg>
               </button>
               <div class="core-text">
                 <div id="coreStateBadge">Подключение…</div>
-                <button class="core-last-reply" onclick="switchScreen('chat')" title="Открыть чат"><span id="coreLastReply"></span></button>
+                <button class="core-last-reply" onclick="switchScreen('chat')" data-i18n-title="open_chat" title="Открыть чат"><span id="coreLastReply"></span></button>
               </div>
             </div>
             <div class="composer">
-              <input id="hudChatInput" type="text" aria-label="Команда для Nova" placeholder="Что сделать? Например: напомни через 20 минут проверить печать" autocomplete="off" />
-              <button class="btn quiet mic-btn" title="Сказать голосом" aria-label="Сказать голосом" onclick="startVoice()"><svg class="icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
-              <button class="btn stop-btn" id="stopHudBtn" title="Остановить ответ" aria-label="Остановить ответ" onclick="stopChat()" hidden><svg class="icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
-              <button class="btn primary send-btn" title="Отправить" aria-label="Отправить" onclick="sendText('hud')"><svg class="icon" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+              <input id="hudChatInput" type="text" data-i18n-aria="cmd_for_nova" data-i18n-placeholder="hud_placeholder" aria-label="Команда для Nova" placeholder="Что сделать? Например: напомни через 20 минут проверить печать" autocomplete="off" />
+              <button class="btn quiet mic-btn" data-i18n-title="speak_voice" data-i18n-aria="speak_voice" title="Сказать голосом" aria-label="Сказать голосом" onclick="startVoice()"><svg class="icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
+              <button class="btn stop-btn" id="stopHudBtn" data-i18n-title="stop_reply" data-i18n-aria="stop_reply" title="Остановить ответ" aria-label="Остановить ответ" onclick="stopChat()" hidden><svg class="icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
+              <button class="btn primary send-btn" data-i18n-title="send" data-i18n-aria="send" title="Отправить" aria-label="Отправить" onclick="sendText('hud')"><svg class="icon" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
             </div>
           </div>
         </div>
@@ -623,20 +634,20 @@
       <!-- ЧАТ -->
       <section id="screen-chat" class="screen">
         <header class="screen-header">
-          <h1>Чат</h1>
-          <button class="btn" id="newChatBtn" onclick="resetChat()">Новый чат</button>
+          <h1 data-i18n="nav_chat">Чат</h1>
+          <button class="btn" id="newChatBtn" data-i18n="new_chat" onclick="resetChat()">Новый чат</button>
         </header>
 
         <div class="chat-scroll" id="chatScroll">
           <div class="welcome-screen" id="welcomeScreen">
-            <h2>Над чем поработаем?</h2>
-            <p class="muted">Напиши своими словами или начни с примера. Его можно поправить перед отправкой.</p>
+            <h2 data-i18n="welcome_title">Над чем поработаем?</h2>
+            <p class="muted" data-i18n="welcome_sub">Напиши своими словами или начни с примера. Его можно поправить перед отправкой.</p>
             <div class="examples">
-              <button class="example" onclick="useExample(this)">Создай проект «Метеостанция» с этапами: корпус, сборка, прошивка</button>
-              <button class="example" onclick="useExample(this)">Сделай корпус 70×50×30 мм со стенкой 2,5 мм</button>
-              <button class="example" onclick="useExample(this)">Найди, где дешевле купить сервопривод SG90</button>
-              <button class="example" onclick="useExample(this)">Добавь в инвентарь 3 платы ESP32, лежат в синей коробке</button>
-              <button class="example" onclick="useExample(this)">Напомни через 20 минут проверить печать</button>
+              <button class="example" data-i18n="ex_1" onclick="useExample(this)">Создай проект «Метеостанция» с этапами: корпус, сборка, прошивка</button>
+              <button class="example" data-i18n="ex_2" onclick="useExample(this)">Сделай корпус 70×50×30 мм со стенкой 2,5 мм</button>
+              <button class="example" data-i18n="ex_3" onclick="useExample(this)">Найди, где дешевле купить сервопривод SG90</button>
+              <button class="example" data-i18n="ex_4" onclick="useExample(this)">Добавь в инвентарь 3 платы ESP32, лежат в синей коробке</button>
+              <button class="example" data-i18n="ex_5" onclick="useExample(this)">Напомни через 20 минут проверить печать</button>
             </div>
           </div>
 
@@ -653,15 +664,15 @@
         <div class="composer-shell">
           <div id="chatAttachBar" class="attach-bar" hidden>
             <span class="grow clip" id="chatAttachName"></span>
-            <button class="btn quiet sm square" type="button" title="Убрать файл" aria-label="Убрать файл" onclick="clearChatAttachment()">×</button>
+            <button class="btn quiet sm square" type="button" data-i18n-title="remove_file" data-i18n-aria="remove_file" title="Убрать файл" aria-label="Убрать файл" onclick="clearChatAttachment()">×</button>
           </div>
           <div class="composer">
             <input type="file" id="chatFileInput" accept=".pdf,.docx,.txt,.md,.csv,.json,.py,.ino,.c,.cpp,.h,.html,.js,.css,.log,.yaml,.yml,.ini,.cfg" hidden onchange="onChatFilePicked(this)" />
-            <button class="btn quiet attach-btn" id="chatAttachBtn" type="button" title="Прикрепить файл (PDF, DOCX, txt)" aria-label="Прикрепить файл" onclick="document.getElementById('chatFileInput').click()"><svg class="icon" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
-            <textarea id="chatInput" rows="1" aria-label="Сообщение для Nova" placeholder="Напиши задачу (Shift+Enter — новая строка)" autocomplete="off"></textarea>
-            <button class="btn quiet mic-btn" title="Сказать голосом" aria-label="Сказать голосом" onclick="startVoice()"><svg class="icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
-            <button class="btn stop-btn" id="stopChatBtn" title="Остановить ответ" aria-label="Остановить ответ" onclick="stopChat()" hidden><svg class="icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
-            <button class="btn primary send-btn" title="Отправить" aria-label="Отправить" onclick="sendText('chat')"><svg class="icon" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+            <button class="btn quiet attach-btn" id="chatAttachBtn" type="button" data-i18n-title="attach_title" data-i18n-aria="attach_aria" title="Прикрепить файл (PDF, DOCX, txt)" aria-label="Прикрепить файл" onclick="document.getElementById('chatFileInput').click()"><svg class="icon" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></button>
+            <textarea id="chatInput" rows="1" data-i18n-aria="msg_for_nova" data-i18n-placeholder="chat_placeholder" aria-label="Сообщение для Nova" placeholder="Напиши задачу (Shift+Enter — новая строка)" autocomplete="off"></textarea>
+            <button class="btn quiet mic-btn" data-i18n-title="speak_voice" data-i18n-aria="speak_voice" title="Сказать голосом" aria-label="Сказать голосом" onclick="startVoice()"><svg class="icon" viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
+            <button class="btn stop-btn" id="stopChatBtn" data-i18n-title="stop_reply" data-i18n-aria="stop_reply" title="Остановить ответ" aria-label="Остановить ответ" onclick="stopChat()" hidden><svg class="icon" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/></svg></button>
+            <button class="btn primary send-btn" data-i18n-title="send" data-i18n-aria="send" title="Отправить" aria-label="Отправить" onclick="sendText('chat')"><svg class="icon" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
           </div>
         </div>
       </section>
@@ -669,21 +680,21 @@
       <!-- ПРОЕКТЫ -->
       <section id="screen-projects" class="screen">
         <header class="screen-header">
-          <h1>Проекты</h1>
-          <button class="btn primary" id="newProjectBtn" aria-expanded="false" aria-controls="newProjectForm" onclick="toggleNewProject()">Новый проект</button>
+          <h1 data-i18n="nav_projects">Проекты</h1>
+          <button class="btn primary" id="newProjectBtn" data-i18n="new_project" aria-expanded="false" aria-controls="newProjectForm" onclick="toggleNewProject()">Новый проект</button>
         </header>
         <div class="screen-body" id="newProjectForm" style="flex:none;" hidden>
           <div class="panel" style="max-width:760px;">
-            <h2>Новый проект</h2>
+            <h2 data-i18n="new_project">Новый проект</h2>
             <div class="form-grid">
-              <div class="field"><label for="proj-new-name">Название</label><input id="proj-new-name" type="text" /></div>
-              <div class="field"><label for="proj-new-brief">Коротко, что это</label><input id="proj-new-brief" type="text" /></div>
-              <div class="field"><label for="proj-new-phases">Этапы через запятую</label><input id="proj-new-phases" type="text" placeholder="корпус, сборка, прошивка" /></div>
-              <div class="field"><label for="proj-new-parts">Детали через запятую</label><input id="proj-new-parts" type="text" placeholder="ESP32 x1, кнопка x2" /></div>
+              <div class="field"><label for="proj-new-name" data-i18n="label_name">Название</label><input id="proj-new-name" type="text" /></div>
+              <div class="field"><label for="proj-new-brief" data-i18n="label_brief">Коротко, что это</label><input id="proj-new-brief" type="text" /></div>
+              <div class="field"><label for="proj-new-phases" data-i18n="label_phases_csv">Этапы через запятую</label><input id="proj-new-phases" type="text" data-i18n-placeholder="ph_phases_csv" placeholder="корпус, сборка, прошивка" /></div>
+              <div class="field"><label for="proj-new-parts" data-i18n="label_parts_csv">Детали через запятую</label><input id="proj-new-parts" type="text" data-i18n-placeholder="ph_parts_csv" placeholder="ESP32 x1, кнопка x2" /></div>
             </div>
             <div class="row" style="margin-top:16px;">
-              <button class="btn primary" onclick="uiCreateProject()">Создать проект</button>
-              <button class="btn quiet" onclick="toggleNewProject(false)">Отмена</button>
+              <button class="btn primary" data-i18n="create_project" onclick="uiCreateProject()">Создать проект</button>
+              <button class="btn quiet" data-i18n="cancel" onclick="toggleNewProject(false)">Отмена</button>
             </div>
           </div>
         </div>
@@ -696,23 +707,23 @@
       <!-- ИНВЕНТАРЬ -->
       <section id="screen-inventory" class="screen">
         <header class="screen-header">
-          <h1>Инвентарь</h1>
-          <input id="inv-search" type="search" aria-label="Поиск в инвентаре" placeholder="Найти деталь или место" oninput="renderInventory()" style="width:min(320px, 50vw);" />
+          <h1 data-i18n="nav_inventory">Инвентарь</h1>
+          <input id="inv-search" type="search" data-i18n-aria="inv_search_aria" data-i18n-placeholder="inv_search_ph" aria-label="Поиск в инвентаре" placeholder="Найти деталь или место" oninput="renderInventory()" style="width:min(320px, 50vw);" />
         </header>
         <div class="screen-body stack" style="gap:18px;">
           <div class="panel">
-            <h2>Добавить деталь</h2>
+            <h2 data-i18n="add_part">Добавить деталь</h2>
             <div class="form-line" style="margin-top:0;">
-              <div class="field" style="flex:2 1 180px;"><label for="inv-new-name">Название</label><input id="inv-new-name" type="text" /></div>
-              <div class="field" style="width:90px;"><label for="inv-new-qty">Штук</label><input id="inv-new-qty" type="number" value="1" min="1" /></div>
-              <div class="field" style="flex:1 1 150px;"><label for="inv-new-loc">Где лежит</label><input id="inv-new-loc" type="text" /></div>
-              <div class="field" style="flex:1 1 150px;"><label for="inv-new-notes">Заметка</label><input id="inv-new-notes" type="text" /></div>
-              <button class="btn primary" onclick="uiAddInventory()">Добавить</button>
+              <div class="field" style="flex:2 1 180px;"><label for="inv-new-name" data-i18n="label_name">Название</label><input id="inv-new-name" type="text" /></div>
+              <div class="field" style="width:90px;"><label for="inv-new-qty" data-i18n="label_pcs">Штук</label><input id="inv-new-qty" type="number" value="1" min="1" /></div>
+              <div class="field" style="flex:1 1 150px;"><label for="inv-new-loc" data-i18n="label_location">Где лежит</label><input id="inv-new-loc" type="text" /></div>
+              <div class="field" style="flex:1 1 150px;"><label for="inv-new-notes" data-i18n="label_note">Заметка</label><input id="inv-new-notes" type="text" /></div>
+              <button class="btn primary" data-i18n="add" onclick="uiAddInventory()">Добавить</button>
             </div>
           </div>
           <div class="panel" style="padding:4px 0 0; overflow-x:auto;">
             <table>
-              <thead><tr><th>Деталь</th><th>Количество</th><th>Где лежит</th><th>Заметка</th><th><span class="visually-hidden">Действия</span></th></tr></thead>
+              <thead><tr><th data-i18n="col_part">Деталь</th><th data-i18n="col_qty">Количество</th><th data-i18n="label_location">Где лежит</th><th data-i18n="label_note">Заметка</th><th><span class="visually-hidden" data-i18n="col_actions">Действия</span></th></tr></thead>
               <tbody id="inv-tbody"></tbody>
             </table>
           </div>
@@ -728,55 +739,55 @@
               <strong class="grow clip" id="viewer-status">Модель не выбрана</strong>
               <div class="row">
                 <button class="btn sm" id="dimsBtn" aria-pressed="true" onclick="viewerToggleDims()">Скрыть размеры</button>
-                <button class="btn sm" id="wireBtn" aria-pressed="false" onclick="viewerToggleWireframe()">Каркас</button>
-                <button class="btn sm" onclick="viewerResetCamera()">Показать целиком</button>
-                <button id="btn-open-bambu-current" class="btn primary sm" onclick="openCurrentInBambu()" title="Сначала сохрани модель или выбери сохранённую" disabled>Открыть в Bambu Studio</button>
+                <button class="btn sm" id="wireBtn" data-i18n="wireframe" aria-pressed="false" onclick="viewerToggleWireframe()">Каркас</button>
+                <button class="btn sm" data-i18n="fit_view" onclick="viewerResetCamera()">Показать целиком</button>
+                <button id="btn-open-bambu-current" class="btn primary sm" data-i18n="open_bambu" data-i18n-title="bambu_disabled_title" onclick="openCurrentInBambu()" title="Сначала сохрани модель или выбери сохранённую" disabled>Открыть в Bambu Studio</button>
               </div>
             </div>
             <div class="viewer-foot">
               <span id="viewer-hint">Левая кнопка мыши вращает, колесо приближает</span>
-              <div class="swatches" role="group" aria-label="Цвет пластика"></div>
+              <div class="swatches" role="group" data-i18n-aria="filament_color" aria-label="Цвет пластика"></div>
             </div>
           </div>
 
           <div class="cad-side">
-            <h1>3D-модели</h1>
+            <h1 data-i18n="nav_cad">3D-модели</h1>
             <section>
-              <h2>Собрать модель</h2>
+              <h2 data-i18n="build_model">Собрать модель</h2>
               <div class="form-grid">
                 <div class="field full">
-                  <label for="cad-shape">Форма</label>
+                  <label for="cad-shape" data-i18n="label_shape">Форма</label>
                   <select id="cad-shape" onchange="onCadParamChange()">
-                    <option value="enclosure">Полый корпус</option>
-                    <option value="box">Сплошной блок</option>
-                    <option value="cylinder">Цилиндр</option>
-                    <option value="tube">Кольцо или труба</option>
-                    <option value="bracket">Г-образный кронштейн</option>
+                    <option value="enclosure" data-i18n="shape_enclosure">Полый корпус</option>
+                    <option value="box" data-i18n="shape_box">Сплошной блок</option>
+                    <option value="cylinder" data-i18n="shape_cylinder">Цилиндр</option>
+                    <option value="tube" data-i18n="shape_tube">Кольцо или труба</option>
+                    <option value="bracket" data-i18n="shape_bracket">Г-образный кронштейн</option>
                   </select>
                 </div>
                 <div id="cad-part-fields"></div>
                 <div class="field"><label for="cad-w" id="cad-w-label">Ширина, мм</label><input id="cad-w" type="number" value="60" min="5" max="500" oninput="onCadParamChange()" /></div>
-                <div class="field"><label for="cad-d">Глубина, мм</label><input id="cad-d" type="number" value="40" min="5" max="500" oninput="onCadParamChange()" /></div>
-                <div class="field"><label for="cad-h">Высота, мм</label><input id="cad-h" type="number" value="25" min="3" max="500" oninput="onCadParamChange()" /></div>
-                <div class="field"><label for="cad-wall">Стенка, мм</label><input id="cad-wall" type="number" value="2.5" step="0.5" min="0.8" max="50" oninput="onCadParamChange()" /></div>
-                <div class="field full"><label for="cad-name">Название файла</label><input id="cad-name" type="text" value="esp32_case" oninput="onCadParamChange()" /></div>
-                <div class="field full"><label for="cad-project">Куда сохранить</label><select id="cad-project"><option value="_general">Общая папка</option></select></div>
-                <div class="field full"><label for="cad-spool-price">Катушка, ₸/кг</label><input id="cad-spool-price" type="number" min="0" step="100" value="8000" oninput="onSpoolPriceChange()" /></div>
+                <div class="field"><label for="cad-d" data-i18n="label_depth_mm">Глубина, мм</label><input id="cad-d" type="number" value="40" min="5" max="500" oninput="onCadParamChange()" /></div>
+                <div class="field"><label for="cad-h" data-i18n="label_height_mm">Высота, мм</label><input id="cad-h" type="number" value="25" min="3" max="500" oninput="onCadParamChange()" /></div>
+                <div class="field"><label for="cad-wall" data-i18n="label_wall_mm">Стенка, мм</label><input id="cad-wall" type="number" value="2.5" step="0.5" min="0.8" max="50" oninput="onCadParamChange()" /></div>
+                <div class="field full"><label for="cad-name" data-i18n="label_filename">Название файла</label><input id="cad-name" type="text" value="esp32_case" oninput="onCadParamChange()" /></div>
+                <div class="field full"><label for="cad-project" data-i18n="label_save_to">Куда сохранить</label><select id="cad-project"><option value="_general">Общая папка</option></select></div>
+                <div class="field full"><label for="cad-spool-price" data-i18n="label_spool_price">Катушка, ₸/кг</label><input id="cad-spool-price" type="number" min="0" step="100" value="8000" oninput="onSpoolPriceChange()" /></div>
               </div>
               <ul class="cad-notes" id="cad-notes" role="status" hidden></ul>
               <div class="cad-inspect" id="cad-inspect-box" role="status" hidden></div>
               <div class="cad-actions">
-                <button class="btn primary" onclick="saveCurrentModel()">Сохранить в проект</button>
-                <button class="btn" onclick="downloadCurrentModel()" title="Скачать модель, которая сейчас на экране">Скачать</button>
+                <button class="btn primary" data-i18n="save_to_project" onclick="saveCurrentModel()">Сохранить в проект</button>
+                <button class="btn" data-i18n="download" data-i18n-title="download_title" onclick="downloadCurrentModel()" title="Скачать модель, которая сейчас на экране">Скачать</button>
               </div>
             </section>
             <section>
               <div class="section-head">
-                <h2>Сохранённые модели</h2>
+                <h2 data-i18n="saved_models">Сохранённые модели</h2>
                 <div class="row" style="gap:4px;">
                   <input type="file" id="cad-upload-input" accept=".stl,.obj,.3mf" hidden onchange="uploadModelFile(this.files[0]); this.value = ''" />
-                  <button class="btn sm" onclick="document.getElementById('cad-upload-input').click()" title="Загрузить свой файл .stl, .obj или .3mf">Загрузить</button>
-                  <button class="btn quiet sm" onclick="openActiveFolder()" title="Открыть папку моделей">Папка</button>
+                  <button class="btn sm" data-i18n="upload" data-i18n-title="upload_title" onclick="document.getElementById('cad-upload-input').click()" title="Загрузить свой файл .stl, .obj или .3mf">Загрузить</button>
+                  <button class="btn quiet sm" data-i18n="folder" data-i18n-title="folder_title" onclick="openActiveFolder()" title="Открыть папку моделей">Папка</button>
                 </div>
               </div>
               <div id="models-list"></div>
@@ -787,24 +798,24 @@
 
       <!-- ЦЕНЫ НА ДЕТАЛИ -->
       <section id="screen-prices" class="screen">
-        <header class="screen-header"><h1>Цены на детали</h1></header>
+        <header class="screen-header"><h1 data-i18n="nav_prices">Цены на детали</h1></header>
         <div class="screen-body">
           <div class="prices-layout">
             <div class="stack" style="gap:18px;">
               <form class="panel prices-form" onsubmit="event.preventDefault(); searchAnalogsLive()">
-                <div class="field"><label for="analog-part">Что ищем</label><input id="analog-part" type="text" placeholder="сервопривод SG90" /></div>
-                <div class="field"><label for="analog-specs">Уточнение, если нужно</label><input id="analog-specs" type="text" placeholder="размеры, IP65" /></div>
-                <button id="analog-search-btn" class="btn primary" type="submit">Найти на Kaspi</button>
-                <div class="field"><label for="analog-project">В какой проект записать подборку</label><select id="analog-project" onchange="loadSavedAnalogs()"><option value="_general">Общая папка</option></select></div>
-                <div class="field"><label for="analog-sort">Сначала показать</label><select id="analog-sort" onchange="renderAnalogsFromCache()"><option value="price">Дешёвые</option><option value="delivery">С быстрой доставкой</option></select></div>
-                <button class="btn" type="button" onclick="findAnalogs()" title="Открыть поиск в других магазинах">Другие магазины</button>
+                <div class="field"><label for="analog-part" data-i18n="label_search_what">Что ищем</label><input id="analog-part" type="text" data-i18n-placeholder="ph_sg90" placeholder="сервопривод SG90" /></div>
+                <div class="field"><label for="analog-specs" data-i18n="label_specs">Уточнение, если нужно</label><input id="analog-specs" type="text" data-i18n-placeholder="ph_specs" placeholder="размеры, IP65" /></div>
+                <button id="analog-search-btn" class="btn primary" type="submit" data-i18n="find_on_kaspi">Найти на Kaspi</button>
+                <div class="field"><label for="analog-project" data-i18n="label_save_pick">В какой проект записать подборку</label><select id="analog-project" onchange="loadSavedAnalogs()"><option value="_general">Общая папка</option></select></div>
+                <div class="field"><label for="analog-sort" data-i18n="label_sort_first">Сначала показать</label><select id="analog-sort" onchange="renderAnalogsFromCache()"><option value="price" data-i18n="sort_price">Дешёвые</option><option value="delivery" data-i18n="sort_delivery">С быстрой доставкой</option></select></div>
+                <button class="btn" type="button" data-i18n="other_stores" data-i18n-title="other_stores_title" onclick="findAnalogs()" title="Открыть поиск в других магазинах">Другие магазины</button>
               </form>
               <div id="analog-missing" class="store-links"></div>
               <div id="analog-links" class="store-links"></div>
-              <div id="analog-results"><p class="empty wide">Введи название детали. Nova найдёт предложения на Kaspi и покажет самое дешёвое и самое быстрое.</p></div>
+              <div id="analog-results"><p class="empty wide" data-i18n="prices_empty">Введи название детали. Nova найдёт предложения на Kaspi и покажет самое дешёвое и самое быстрое.</p></div>
             </div>
             <aside class="panel" id="analog-saved">
-              <h2>Сохранённые подборки</h2>
+              <h2 data-i18n="saved_picks">Сохранённые подборки</h2>
               <div id="analog-saved-list"></div>
             </aside>
           </div>
@@ -813,10 +824,10 @@
 
       <!-- ПОДТВЕРЖДЕНИЕ: видно на любом экране -->
       <div class="confirm-wrapper" id="confirmWrapper" role="alert">
-        <p><strong>Разрешить Nova?</strong> <span id="confirmDesc"></span></p>
+        <p><strong data-i18n="allow_nova_q">Разрешить Nova?</strong> <span id="confirmDesc"></span></p>
         <div class="row">
-          <button class="btn primary" id="allowBtn" onclick="sendConfirm(true)">Разрешить</button>
-          <button class="btn" id="denyBtn" onclick="sendConfirm(false)">Отклонить</button>
+          <button class="btn primary" id="allowBtn" data-i18n="allow" onclick="sendConfirm(true)">Разрешить</button>
+          <button class="btn" id="denyBtn" data-i18n="deny" onclick="sendConfirm(false)">Отклонить</button>
         </div>
       </div>
     </main>
@@ -824,59 +835,59 @@
 
   <!-- НАСТРОЙКИ ГОЛОСА -->
   <div class="settings-popover" id="settingsPopover">
-    <h2>Голос</h2>
-    <label class="check"><input type="checkbox" id="ttsToggle" onchange="updateSettings()" /><span>Озвучивать ответы</span></label>
-    <p class="small muted">Сейчас звучит: <span id="ttsVoiceLabel">—</span></p>
+    <h2 data-i18n="voice">Голос</h2>
+    <label class="check"><input type="checkbox" id="ttsToggle" onchange="updateSettings()" /><span data-i18n="speak_replies">Озвучивать ответы</span></label>
+    <p class="small muted"><span data-i18n="now_speaking">Сейчас звучит:</span> <span id="ttsVoiceLabel">—</span></p>
     <div class="field">
-      <label for="sttSelect">Распознавание речи</label>
+      <label for="sttSelect" data-i18n="stt_label">Распознавание речи</label>
       <select id="sttSelect" onchange="updateSettings()">
-        <option value="auto">Автоматически</option>
-        <option value="vosk">Локально (Vosk, без интернета)</option>
-        <option value="google">Через интернет (Google)</option>
-        <option value="windows">Без интернета (Windows)</option>
+        <option value="auto" data-i18n="stt_auto">Автоматически</option>
+        <option value="vosk" data-i18n="stt_vosk">Локально (Vosk, без интернета)</option>
+        <option value="google" data-i18n="stt_google">Через интернет (Google)</option>
+        <option value="windows" data-i18n="stt_windows">Без интернета (Windows)</option>
       </select>
     </div>
     <div class="field">
-      <label for="micSeconds">Ожидание начала речи</label>
+      <label for="micSeconds" data-i18n="mic_wait_label">Ожидание начала речи</label>
       <select id="micSeconds" onchange="updateSettings()">
-        <option value="5">5 секунд</option>
-        <option value="7">7 секунд</option>
-        <option value="10">10 секунд</option>
+        <option value="5" data-i18n="sec_5">5 секунд</option>
+        <option value="7" data-i18n="sec_7">7 секунд</option>
+        <option value="10" data-i18n="sec_10">10 секунд</option>
       </select>
     </div>
     <div class="field">
-      <label for="silenceSeconds">Пауза конца фразы</label>
+      <label for="silenceSeconds" data-i18n="silence_label">Пауза конца фразы</label>
       <select id="silenceSeconds" onchange="updateSettings()">
-        <option value="0.8">0,8 сек (быстро)</option>
-        <option value="1.2">1,2 сек (обычно)</option>
-        <option value="1.8">1,8 сек (спокойно)</option>
+        <option value="0.8" data-i18n="sil_08">0,8 сек (быстро)</option>
+        <option value="1.2" data-i18n="sil_12">1,2 сек (обычно)</option>
+        <option value="1.8" data-i18n="sil_18">1,8 сек (спокойно)</option>
       </select>
     </div>
     <div class="field">
-      <label for="micSensitivity">Чувствительность микрофона</label>
+      <label for="micSensitivity" data-i18n="sens_label">Чувствительность микрофона</label>
       <select id="micSensitivity" onchange="updateSettings()">
-        <option value="normal">Обычная</option>
-        <option value="high">Высокая</option>
-        <option value="max">Максимальная</option>
+        <option value="normal" data-i18n="sens_normal">Обычная</option>
+        <option value="high" data-i18n="sens_high">Высокая</option>
+        <option value="max" data-i18n="sens_max">Максимальная</option>
       </select>
     </div>
-    <label class="check"><input type="checkbox" id="wakeToggle" onchange="updateSettings()" /><span>Активация по ключевому слову</span></label>
+    <label class="check"><input type="checkbox" id="wakeToggle" onchange="updateSettings()" /><span data-i18n="wake_toggle">Активация по ключевому слову</span></label>
     <div class="field">
-      <label for="wakeWordInput">Ключевое слово</label>
-      <input id="wakeWordInput" type="text" maxlength="40" placeholder="Нова" onchange="updateSettings()" />
+      <label for="wakeWordInput" data-i18n="wake_word_label">Ключевое слово</label>
+      <input id="wakeWordInput" type="text" maxlength="40" data-i18n-placeholder="wake_word_ph" placeholder="Нова" onchange="updateSettings()" />
     </div>
     <p class="small muted" id="wakeDiag" hidden></p>
   </div>
 
   <!-- ЗАМЕТКИ, НАПОМИНАНИЯ, КОМПЬЮТЕР -->
   <aside id="side-drawer" class="drawer" aria-labelledby="drawer-title" inert>
-    <div class="drawer-head"><h2 id="drawer-title"></h2><button class="btn sm" onclick="closeDrawer()">Закрыть</button></div>
+    <div class="drawer-head"><h2 id="drawer-title"></h2><button class="btn sm" data-i18n="close" onclick="closeDrawer()">Закрыть</button></div>
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
 
   <!-- БЫСТРЫЙ ПОИСК -->
-  <dialog id="palette" class="palette" aria-label="Быстрый поиск">
-    <input id="paletteInput" type="text" role="combobox" aria-expanded="true" aria-controls="paletteList" aria-label="Найти или спросить" placeholder="Раздел, проект, модель, деталь или вопрос" autocomplete="off" />
+  <dialog id="palette" class="palette" data-i18n-aria="palette_aria" aria-label="Быстрый поиск">
+    <input id="paletteInput" type="text" role="combobox" aria-expanded="true" aria-controls="paletteList" data-i18n-aria="palette_input_aria" data-i18n-placeholder="palette_ph" aria-label="Найти или спросить" placeholder="Раздел, проект, модель, деталь или вопрос" autocomplete="off" />
     <div id="paletteList" class="palette-list" role="listbox"></div>
   </dialog>
 
@@ -1052,7 +1063,8 @@
         label.position.set((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
         dims.add(label);
       };
-      const mm = (v) => `${Number(v.toFixed(1)).toLocaleString('ru-RU')} мм`;
+      const isEn = window.novaLang?.() === 'en';
+      const mm = (v) => `${Number(v.toFixed(1)).toLocaleString(isEn ? 'en-US' : 'ru-RU')} ${isEn ? 'mm' : 'мм'}`;
       const fx = max.x + gap, fz = max.z + gap;
       line([min.x, y, fz], [max.x, y, fz], [0, 0, tick], mm(max.x - min.x));
       line([fx, y, min.z], [fx, y, max.z], [tick, 0, 0], mm(max.z - min.z));
@@ -1192,10 +1204,16 @@
       const size = box.getSize(new THREE.Vector3());
       const hint = document.getElementById('viewer-hint');
       if (hint) {
+        const isEn = window.novaLang?.() === 'en';
+        const loc = isEn ? 'en-US' : 'ru-RU';
         const grams = estimateGrams(obj);
         const spool = Number(window.getSpoolPrice?.() || 0);
-        const costText = grams && spool > 0 ? ` · ~${grams} г PLA (~${Math.round((grams / 1000) * spool).toLocaleString('ru-RU')} ₸)` : '';
-        hint.textContent = `Габариты: ${size.x.toFixed(1)} × ${size.z.toFixed(1)} × ${size.y.toFixed(1)} мм${costText}. Левая кнопка мыши вращает, колесо приближает`;
+        const costText = grams && spool > 0
+          ? ` · ~${grams} ${isEn ? 'g' : 'г'} PLA (~${Math.round((grams / 1000) * spool).toLocaleString(loc)} ₸)`
+          : '';
+        hint.textContent = isEn
+          ? `Size: ${size.x.toFixed(1)} × ${size.z.toFixed(1)} × ${size.y.toFixed(1)} mm${costText}. Drag to rotate, scroll to zoom`
+          : `Габариты: ${size.x.toFixed(1)} × ${size.z.toFixed(1)} × ${size.y.toFixed(1)} мм${costText}. Левая кнопка мыши вращает, колесо приближает`;
       }
       return { box, size };
     }
@@ -1340,7 +1358,7 @@
       const onError = (err) => {
         if (token !== loadToken) return;
         console.error(err);
-        window.showToast?.('Не удалось загрузить 3D-модель в сцену', 'error');
+        window.showToast?.(window.novaT?.('cad_load_err') || 'Не удалось загрузить 3D-модель в сцену', 'error');
       };
 
       if (ext === 'stl') {
@@ -1366,7 +1384,7 @@
           fitCamera(group);
         }, undefined, onError);
       } else {
-        window.showToast?.('В браузере отображаются .stl и .obj, но файл можно открыть в Bambu Studio', 'ok');
+        window.showToast?.(window.novaT?.('cad_3mf_hint') || 'В браузере отображаются .stl и .obj, но файл можно открыть в Bambu Studio', 'ok');
       }
     }
 
@@ -1770,6 +1788,7 @@
       resize,
       repaint,
       refreshHint: () => { if (currentObject) updateHintFromObject(currentObject); },
+      refreshLang: () => { if (currentObject) { updateHintFromObject(currentObject); drawDims(); touchScene(); } },
     };
     window.novaHolo = {
       loadModelUrl: loadHoloModelUrl,
@@ -1782,6 +1801,606 @@
 
   <!-- ЛОГИКА ПРИЛОЖЕНИЯ -->
   <script>
+    /* ============================================================
+       0. ЯЗЫК ИНТЕРФЕЙСА (RU / EN)
+       ============================================================ */
+    let currentLang = localStorage.getItem('nova_lang') === 'en' ? 'en' : 'ru';
+    window.novaLang = () => currentLang;
+
+    const I18N = {
+      ru: {
+        lang_switch: 'Язык интерфейса',
+        find: 'Найти', find_title: 'Найти или спросить (Ctrl+K)', find_aria: 'Найти или спросить',
+        current_project: 'Текущий проект', loading: 'Загрузка…', no_projects_opt: 'Проектов пока нет',
+        nav_sections: 'Разделы', nav_drawers: 'Боковые панели',
+        nav_overview: 'Главная', nav_chat: 'Чат', nav_projects: 'Проекты',
+        nav_cad: '3D-модели', nav_prices: 'Цены на детали', nav_inventory: 'Инвентарь',
+        nav_notes: 'Заметки', nav_reminders: 'Напоминания', nav_status: 'Компьютер', nav_profile: 'Профиль',
+        voice: 'Голос', voice_on: 'Голос включён', voice_off: 'Голос выключен',
+        connecting: 'Подключение…', ready: 'Готов к работе', offline: 'Нет связи с Nova',
+        next_step: 'Следующий шаг', project: 'Проект', open: 'Открыть', add: 'Добавить',
+        inspect_model: 'Рассмотреть', open_bambu: 'Открыть в Bambu Studio', filament_color: 'Цвет пластика',
+        project_parts: 'Детали проекта', ideas_notes: 'Идеи и заметки', all: 'Все',
+        reset_cards: 'Вернуть карточки на место',
+        speak_voice: 'Сказать голосом', orb_title: 'Нажми и говори',
+        finish_rec: 'Завершить запись и отправить', open_chat: 'Открыть чат',
+        cmd_for_nova: 'Команда для Nova',
+        hud_placeholder: 'Что сделать? Например: напомни через 20 минут проверить печать',
+        stop_reply: 'Остановить ответ', send: 'Отправить',
+        new_chat: 'Новый чат', welcome_title: 'Над чем поработаем?',
+        welcome_sub: 'Напиши своими словами или начни с примера. Его можно поправить перед отправкой.',
+        ex_1: 'Создай проект «Метеостанция» с этапами: корпус, сборка, прошивка',
+        ex_2: 'Сделай корпус 70×50×30 мм со стенкой 2,5 мм',
+        ex_3: 'Найди, где дешевле купить сервопривод SG90',
+        ex_4: 'Добавь в инвентарь 3 платы ESP32, лежат в синей коробке',
+        ex_5: 'Напомни через 20 минут проверить печать',
+        thinking: 'Думаю…', remove_file: 'Убрать файл',
+        attach_title: 'Прикрепить файл (PDF, DOCX, txt)', attach_aria: 'Прикрепить файл',
+        msg_for_nova: 'Сообщение для Nova',
+        chat_placeholder: 'Напиши задачу (Shift+Enter — новая строка)',
+        new_project: 'Новый проект', label_name: 'Название', label_brief: 'Коротко, что это',
+        label_phases_csv: 'Этапы через запятую', ph_phases_csv: 'корпус, сборка, прошивка',
+        label_parts_csv: 'Детали через запятую', ph_parts_csv: 'ESP32 x1, кнопка x2',
+        create_project: 'Создать проект', cancel: 'Отмена', save: 'Сохранить',
+        inv_search_aria: 'Поиск в инвентаре', inv_search_ph: 'Найти деталь или место',
+        add_part: 'Добавить деталь', label_pcs: 'Штук', label_location: 'Где лежит', label_note: 'Заметка',
+        col_part: 'Деталь', col_qty: 'Количество', col_actions: 'Действия',
+        model_none: 'Модель не выбрана', hide_dims: 'Скрыть размеры', show_dims: 'Показать размеры',
+        wireframe: 'Каркас', fit_view: 'Показать целиком',
+        bambu_disabled_title: 'Сначала сохрани модель или выбери сохранённую',
+        viewer_hint_idle: 'Левая кнопка мыши вращает, колесо приближает',
+        build_model: 'Собрать модель', label_shape: 'Форма',
+        shape_enclosure: 'Полый корпус', shape_box: 'Сплошной блок', shape_cylinder: 'Цилиндр',
+        shape_tube: 'Кольцо или труба', shape_bracket: 'Г-образный кронштейн',
+        label_width_mm: 'Ширина, мм', label_diam_mm: 'Диаметр, мм',
+        label_depth_mm: 'Глубина, мм', label_height_mm: 'Высота, мм', label_wall_mm: 'Стенка, мм',
+        label_filename: 'Название файла', label_save_to: 'Куда сохранить', label_spool_price: 'Катушка, ₸/кг',
+        save_to_project: 'Сохранить в проект', download: 'Скачать',
+        download_title: 'Скачать модель, которая сейчас на экране',
+        saved_models: 'Сохранённые модели', upload: 'Загрузить',
+        upload_title: 'Загрузить свой файл .stl, .obj или .3mf',
+        folder: 'Папка', folder_title: 'Открыть папку моделей',
+        label_search_what: 'Что ищем', ph_sg90: 'сервопривод SG90',
+        label_specs: 'Уточнение, если нужно', ph_specs: 'размеры, IP65',
+        find_on_kaspi: 'Найти на Kaspi', label_save_pick: 'В какой проект записать подборку',
+        label_sort_first: 'Сначала показать', sort_price: 'Дешёвые', sort_delivery: 'С быстрой доставкой',
+        other_stores: 'Другие магазины', other_stores_title: 'Открыть поиск в других магазинах',
+        prices_empty: 'Введи название детали. Nova найдёт предложения на Kaspi и покажет самое дешёвое и самое быстрое.',
+        saved_picks: 'Сохранённые подборки',
+        allow_nova_q: 'Разрешить Nova?', allow: 'Разрешить', deny: 'Отклонить',
+        speak_replies: 'Озвучивать ответы', now_speaking: 'Сейчас звучит:',
+        stt_label: 'Распознавание речи', stt_auto: 'Автоматически',
+        stt_vosk: 'Локально (Vosk, без интернета)', stt_google: 'Через интернет (Google)', stt_windows: 'Без интернета (Windows)',
+        mic_wait_label: 'Ожидание начала речи', sec_5: '5 секунд', sec_7: '7 секунд', sec_10: '10 секунд',
+        silence_label: 'Пауза конца фразы', sil_08: '0,8 сек (быстро)', sil_12: '1,2 сек (обычно)', sil_18: '1,8 сек (спокойно)',
+        sens_label: 'Чувствительность микрофона', sens_normal: 'Обычная', sens_high: 'Высокая', sens_max: 'Максимальная',
+        wake_toggle: 'Активация по ключевому слову', wake_word_label: 'Ключевое слово', wake_word_ph: 'Нова',
+        close: 'Закрыть', palette_aria: 'Быстрый поиск', palette_input_aria: 'Найти или спросить',
+        palette_ph: 'Раздел, проект, модель, деталь или вопрос',
+        general_folder: 'Общая папка', ready_parts_group: 'Готовые детали',
+        done_btn: 'Готово', all_phases_done: 'Все этапы готовы',
+        no_phases_yet: 'Этапов пока нет.', no_phases_hint: 'В проекте нет этапов. Добавь первый, и он появится здесь.',
+        add_phase: 'Добавить этап', start_project_hint: 'Начни с проекта: в нём хранятся этапы, детали и 3D-модели.',
+        projects_empty: 'Проектов пока нет.', projects_empty_long: 'Проектов пока нет. Нажми «Новый проект» или попроси Nova в чате.',
+        phases_progress: 'Готово этапов: {done} из {total}', more_phases: 'И ещё этапов: {n}',
+        parts_lacking: 'Не хватает деталей: {n}', parts_all_ok: 'Все детали есть',
+        need_qty: 'нужно {n}', have_ok: 'есть', have_n: 'есть {n}', missing_n: 'не хватает {n}',
+        find_btn: 'Найти', more_parts: 'И ещё деталей: {n}', parts_empty: 'Список деталей пуст.',
+        notes_empty: 'Заметок пока нет.', new_idea_aria: 'Новая идея', new_idea_ph: 'Записать идею',
+        write_btn: 'Записать', reminders_empty: 'Активных напоминаний нет.',
+        holo_placeholder: 'Это пример. Попроси Nova собрать деталь или собери её сам',
+        holo_no_preview: 'Этот формат здесь не показать, открой его в Bambu Studio',
+        holo_all_done: 'Все этапы готовы, модель напечатана целиком',
+        holo_progress: 'Готово этапов: {done} из {total}. Закрывай этапы, и модель допечатается',
+        price_on_site: 'Цена на сайте', cheapest_short: 'дешевле всех', fastest_short: 'быстрее всех',
+        cheapest_tag: 'Дешевле всех', fastest_tag: 'Быстрее всех',
+        find_price_aria: 'Деталь для поиска', find_price_ph: 'Найти цену: SG90', on_kaspi: 'На Kaspi',
+        toast_enter_part: 'Напиши, какую деталь искать', toast_enter_part_short: 'Введи название детали',
+        missing_in_proj: 'Не хватает в проекте:', pcs_short: 'шт.',
+        toast_idea_saved: 'Идея сохранена в заметки',
+        toast_3d_loading: 'Просмотр 3D ещё загружается',
+        toast_attach_types: 'Можно прикрепить PDF, DOCX и текстовые файлы',
+        toast_attach_size: 'Файл слишком большой (максимум 15 МБ)',
+        toast_attach_read_err: 'Не удалось прочитать файл',
+        file_prefix: 'Файл: {name}', toast_copied: 'Скопировано',
+        toast_stopping: 'Останавливаю ответ…', toast_recognizing: 'Распознаю…',
+        toast_waiting_speech: 'Жду речь…', toast_listening: 'Слушаю…',
+        toast_not_recognized: 'Речь не распознана.',
+        idle_reply_hint: 'Нажми на звезду и говори или напиши, что сделать',
+        copy_btn: 'Копировать', inspect_card: 'Покрутить {name}',
+        toast_model_gone: 'Этой модели уже нет',
+        phases_title: 'Этапы', parts_title: 'Детали',
+        rename_phase: 'Переименовать этап', delete_phase: 'Удалить этап',
+        phase_name_aria: 'Название этапа', new_phase_ph: 'Новый этап',
+        edit_part: 'Изменить деталь', remove_part: 'Убрать из проекта',
+        bought_btn: 'Купил', price_btn: 'Цена',
+        part_name_aria: 'Название детали', qty_aria: 'Количество', price_aria: 'Цена за штуку',
+        price_ph: 'Цена, ₸', notes_ph: 'Примечание', new_part_ph: 'Новая деталь',
+        export_bom: 'Экспорт BOM (.xlsx)', estimate_kaspi: 'Оценить на Kaspi',
+        estimating_kaspi: 'Ищу на Kaspi…', consume_inv: 'Списать из инвентаря',
+        budget_label: 'Бюджет:', budget_buy: 'докупить на',
+        edit_btn: 'Изменить', edit_short: 'Править', delete_btn: 'Удалить', delete_project: 'Удалить проект',
+        proj_name_aria: 'Название проекта', proj_brief_aria: 'Описание проекта', proj_brief_ph: 'Короткое описание',
+        pinout_title: 'Распиновка', pin_col_dev: 'Устройство', pin_col_pin: 'Контакт', pin_col_mcu: 'Пин МК',
+        pin_col_notes: 'Примечание', pin_del_row: 'Удалить строку', pinout_empty: 'Таблица распиновки пуста.',
+        pin_ph_dev: 'Устройство (напр. HC-SR04)', pin_ph_pin: 'Контакт (TRIG)', pin_ph_mcu: 'Пин МК (GPIO5)',
+        toast_proj_name_req: 'Введи название проекта', toast_proj_created: 'Проект создан',
+        confirm_del_proj: 'Удалить проект «{name}» вместе с его 3D-моделями и подборками? Вернуть их не получится.',
+        toast_proj_deleted: 'Проект удалён', toast_phase_added: 'Этап добавлен',
+        toast_part_name_req: 'Укажи название детали', toast_part_added: 'Деталь добавлена в проект',
+        toast_proj_name_empty: 'Название проекта не может быть пустым', toast_proj_updated: 'Проект обновлён',
+        toast_phase_name_empty: 'Название этапа не может быть пустым', toast_phase_updated: 'Этап обновлён',
+        confirm_del_phase: 'Удалить этап «{title}»?', toast_phase_deleted: 'Этап удалён',
+        toast_part_updated: 'Деталь обновлена', toast_added_inv: 'Добавил в инвентарь: {name}, {n} шт.',
+        confirm_consume: 'Списать из инвентаря детали, нужные для проекта «{name}»?',
+        toast_done: 'Готово', toast_bom_dl: 'Скачиваю BOM (.xlsx)',
+        toast_kaspi_upd: 'Обновлено цен: {n}', toast_kaspi_none: 'Новых цен не найдено',
+        toast_pin_req: 'Укажи устройство и пин МК', toast_pin_added: 'Строка распиновки добавлена',
+        toast_part_removed: 'Деталь удалена из проекта',
+        inv_no_match: 'Ничего не нашлось. Попробуй другое слово.',
+        inv_empty: 'Инвентарь пуст. Добавь первую деталь выше или скажи Nova, что у тебя есть.',
+        inv_dec: 'Убрать одну', inv_inc: 'Добавить одну',
+        confirm_inv_zero: 'Количество 0 — убрать «{name}» из инвентаря?',
+        confirm_inv_last: 'Это последняя штука. Убрать «{name}» из инвентаря?',
+        confirm_inv_del: 'Убрать «{name}» из инвентаря полностью?',
+        toast_inv_saved: 'Сохранено в инвентаре', toast_inv_deleted: 'Удалено из инвентаря',
+        models_empty: 'Моделей пока нет. Задай размеры выше и нажми «Сохранить в проект».',
+        bambu_short: 'Bambu', open_bambu_title: 'Открыть в Bambu Studio', delete_model: 'Удалить модель',
+        specify_ph: 'Укажи', yes: 'Да', no: 'Нет',
+        spool_note_only: 'Пластика уйдёт до {g} г.',
+        spool_note_cost: 'Пластика уйдёт до {g} г (~{c} ₸).',
+        toast_model_ext: 'Можно загружать только .stl, .obj и .3mf',
+        toast_model_size: 'Файл больше 25 МБ',
+        confirm_replace: '{msg} Заменить её?',
+        toast_uploaded: 'Загружено: {name}', confirm_del_model: 'Удалить 3D-модель «{name}»?',
+        toast_model_deleted: 'Модель удалена',
+        model_unsaved: '{name}.stl, ещё не сохранена',
+        checking_model: 'Проверяю модель…',
+        inspect_title: 'Проверка печати', inspect_ok: 'Готова', inspect_warn: 'Замечания',
+        inspect_size: 'Размер:', inspect_mesh: 'Сетка:', mesh_wt: 'замкнута', mesh_open: 'есть дыры',
+        inspect_tris: 'Треугольников:', inspect_vol: 'Объём:', inspect_weight: 'Вес (100%):',
+        inspect_filament: 'Пластик:', inspect_bed: 'Стол:', bed_fits: 'влезает', bed_no: 'не влезает',
+        toast_dl_model: 'Скачиваю 3D-модель: {name}',
+        toast_pick_model: 'Сначала выбери или задай параметры модели',
+        toast_saved_model: 'Сохранено: {name}, {proj}',
+        toast_opened_bambu: 'Открыто в Bambu Studio: {name}',
+        toast_opened_folder: 'Открыта папка моделей',
+        search_in_store: 'Искать в магазине:', add_to_budget: 'В бюджет проекта',
+        toast_price_saved: 'Цену {p} ₸ сохранил в «{name}»',
+        offers_none: 'Nova не нашла предложений. Измени запрос или открой магазины кнопками выше.',
+        saved_picks_empty: 'Для этого проекта подборок пока нет.',
+        searching_kaspi: 'Ищу на Kaspi…',
+        searching_kaspi_long: 'Смотрю предложения на Kaspi. Обычно это занимает 5–15 секунд.',
+        rating_lbl: 'оценка',
+        note_name_lbl: 'Название', note_text_lbl: 'Текст',
+        note_save: 'Сохранить заметку', note_update: 'Обновить заметку',
+        toast_note_name: 'Укажи имя заметки', confirm_note_replace: '{msg} Заменить её текст?',
+        toast_note_saved: 'Заметка сохранена', toast_note_updated: 'Заметка обновлена',
+        confirm_note_del: 'Удалить заметку «{name}»?', toast_note_deleted: 'Заметка удалена',
+        rem_text_lbl: 'О чём напомнить', rem_min_lbl: 'Через сколько минут', rem_time_lbl: 'или во сколько',
+        rem_repeat_lbl: 'Повтор', rep_once: 'Один раз', rep_daily: 'Каждый день',
+        rep_weekdays: 'По будням', rep_weekly: 'Каждую неделю',
+        rem_add_btn: 'Добавить напоминание', toast_rem_text: 'Введи текст напоминания',
+        toast_rem_when: 'Укажи минуты или время ЧЧ:ММ', toast_rem_added: 'Напоминание добавлено',
+        toast_rem_deleted: 'Напоминание удалено',
+        prof_printer: '3D-принтер', prof_bed_x: 'Стол X, мм', prof_bed_y: 'Стол Y, мм', prof_bed_z: 'Стол Z, мм',
+        prof_filament: 'Пластик', prof_nozzle: 'Сопло, мм', prof_city: 'Город (погода)',
+        prof_kaspi_city: 'Город Kaspi', prof_controllers: 'Контроллеры',
+        prof_notes: 'Заметки о себе / мастерской', prof_save: 'Сохранить профиль',
+        prof_apps_title: 'Свои программы', prof_apps_empty: 'Своих программ пока нет.',
+        prof_app_name: 'Название', prof_app_path: 'Путь к .exe', prof_app_add: 'Добавить программу',
+        prof_app_del: 'Удалить программу', toast_prof_saved: 'Профиль сохранён',
+        toast_app_req: 'Укажи название и путь к файлу', toast_app_added: 'Программа добавлена в профиль',
+        pal_section: 'Раздел', pal_panel: 'Панель', pal_action: 'Действие',
+        pal_project: 'Проект', pal_model: 'Модель', pal_ask: 'Спросить Nova: {q}',
+        toast_queued_chat: 'Nova ещё отвечает. Вопрос ждёт в поле ввода',
+        toast_attached: 'Файл прикреплён: {name}',
+        wake_waiting: 'Жду «{word}»…',
+        diag_line: 'Микрофон: RMS {rms} ({eng})', diag_heard: ' · услышал: «{text}»',
+        eng_vosk: 'Vosk локально', eng_google: 'Google', eng_windows: 'Windows',
+        cad_load_err: 'Не удалось загрузить 3D-модель в сцену',
+        cad_3mf_hint: 'В браузере отображаются .stl и .obj, но файл можно открыть в Bambu Studio',
+        swatch_title: '{name} пластик',
+      },
+      en: {
+        lang_switch: 'Interface language',
+        find: 'Search', find_title: 'Search or ask (Ctrl+K)', find_aria: 'Search or ask',
+        current_project: 'Active project', loading: 'Loading…', no_projects_opt: 'No projects yet',
+        nav_sections: 'Sections', nav_drawers: 'Side panels',
+        nav_overview: 'Home', nav_chat: 'Chat', nav_projects: 'Projects',
+        nav_cad: '3D Models', nav_prices: 'Part Prices', nav_inventory: 'Inventory',
+        nav_notes: 'Notes', nav_reminders: 'Reminders', nav_status: 'System', nav_profile: 'Profile',
+        voice: 'Voice', voice_on: 'Voice on', voice_off: 'Voice off',
+        connecting: 'Connecting…', ready: 'Ready', offline: 'Offline',
+        next_step: 'Next step', project: 'Project', open: 'Open', add: 'Add',
+        inspect_model: 'Inspect', open_bambu: 'Open in Bambu Studio', filament_color: 'Filament color',
+        project_parts: 'Project parts', ideas_notes: 'Ideas & notes', all: 'All',
+        reset_cards: 'Reset card layout',
+        speak_voice: 'Speak', orb_title: 'Click and speak',
+        finish_rec: 'Stop recording and send', open_chat: 'Open chat',
+        cmd_for_nova: 'Command for Nova',
+        hud_placeholder: 'What should I do? e.g. remind me in 20 minutes to check the print',
+        stop_reply: 'Stop reply', send: 'Send',
+        new_chat: 'New chat', welcome_title: 'What are we building?',
+        welcome_sub: 'Type in your own words or start from an example. You can edit it before sending.',
+        ex_1: 'Create a "Weather Station" project with phases: case, assembly, firmware',
+        ex_2: 'Make an enclosure 70×50×30 mm with 2.5 mm wall',
+        ex_3: 'Find the cheapest SG90 servo',
+        ex_4: 'Add 3 ESP32 boards to inventory in the blue box',
+        ex_5: 'Remind me in 20 minutes to check the print',
+        thinking: 'Thinking…', remove_file: 'Remove file',
+        attach_title: 'Attach file (PDF, DOCX, txt)', attach_aria: 'Attach file',
+        msg_for_nova: 'Message for Nova',
+        chat_placeholder: 'Type a task (Shift+Enter for new line)',
+        new_project: 'New project', label_name: 'Name', label_brief: 'Short description',
+        label_phases_csv: 'Phases (comma-separated)', ph_phases_csv: 'case, assembly, firmware',
+        label_parts_csv: 'Parts (comma-separated)', ph_parts_csv: 'ESP32 x1, button x2',
+        create_project: 'Create project', cancel: 'Cancel', save: 'Save',
+        inv_search_aria: 'Search inventory', inv_search_ph: 'Find part or location',
+        add_part: 'Add part', label_pcs: 'Qty', label_location: 'Location', label_note: 'Notes',
+        col_part: 'Part', col_qty: 'Quantity', col_actions: 'Actions',
+        model_none: 'No model selected', hide_dims: 'Hide dimensions', show_dims: 'Show dimensions',
+        wireframe: 'Wireframe', fit_view: 'Fit view',
+        bambu_disabled_title: 'Save a model or select a saved one first',
+        viewer_hint_idle: 'Drag to rotate, scroll to zoom',
+        build_model: 'Build model', label_shape: 'Shape',
+        shape_enclosure: 'Hollow case', shape_box: 'Solid block', shape_cylinder: 'Cylinder',
+        shape_tube: 'Ring or tube', shape_bracket: 'L-bracket',
+        label_width_mm: 'Width, mm', label_diam_mm: 'Diameter, mm',
+        label_depth_mm: 'Depth, mm', label_height_mm: 'Height, mm', label_wall_mm: 'Wall, mm',
+        label_filename: 'File name', label_save_to: 'Save to', label_spool_price: 'Spool, ₸/kg',
+        save_to_project: 'Save to project', download: 'Download',
+        download_title: 'Download the model currently on screen',
+        saved_models: 'Saved models', upload: 'Upload',
+        upload_title: 'Upload your .stl, .obj, or .3mf file',
+        folder: 'Folder', folder_title: 'Open models folder',
+        label_search_what: 'Part name', ph_sg90: 'SG90 servo',
+        label_specs: 'Specs (optional)', ph_specs: 'size, IP65',
+        find_on_kaspi: 'Search Kaspi', label_save_pick: 'Save results to project',
+        label_sort_first: 'Sort by', sort_price: 'Lowest price', sort_delivery: 'Fastest delivery',
+        other_stores: 'Other stores', other_stores_title: 'Search on other stores',
+        prices_empty: 'Enter a part name. Nova will search Kaspi and highlight the cheapest and fastest options.',
+        saved_picks: 'Saved searches',
+        allow_nova_q: 'Allow Nova?', allow: 'Allow', deny: 'Deny',
+        speak_replies: 'Speak replies', now_speaking: 'Voice:',
+        stt_label: 'Speech recognition', stt_auto: 'Automatic',
+        stt_vosk: 'Local (Vosk, offline)', stt_google: 'Online (Google)', stt_windows: 'Offline (Windows)',
+        mic_wait_label: 'Speech start timeout', sec_5: '5 seconds', sec_7: '7 seconds', sec_10: '10 seconds',
+        silence_label: 'End-of-speech pause', sil_08: '0.8 s (fast)', sil_12: '1.2 s (normal)', sil_18: '1.8 s (relaxed)',
+        sens_label: 'Mic sensitivity', sens_normal: 'Normal', sens_high: 'High', sens_max: 'Maximum',
+        wake_toggle: 'Wake-word activation', wake_word_label: 'Wake word', wake_word_ph: 'Nova',
+        close: 'Close', palette_aria: 'Quick search', palette_input_aria: 'Search or ask',
+        palette_ph: 'Section, project, model, part, or question',
+        general_folder: 'General folder', ready_parts_group: 'Parametric parts',
+        done_btn: 'Done', all_phases_done: 'All phases done',
+        no_phases_yet: 'No phases yet.', no_phases_hint: 'No phases in this project yet. Add the first one.',
+        add_phase: 'Add phase', start_project_hint: 'Start with a project to track phases, parts, and 3D models.',
+        projects_empty: 'No projects yet.', projects_empty_long: 'No projects yet. Click "New project" or ask Nova in chat.',
+        phases_progress: 'Phases done: {done} of {total}', more_phases: 'And {n} more phases',
+        parts_lacking: 'Missing parts: {n}', parts_all_ok: 'All parts in stock',
+        need_qty: 'need {n}', have_ok: 'in stock', have_n: '{n} in stock', missing_n: '{n} missing',
+        find_btn: 'Find', more_parts: 'And {n} more parts', parts_empty: 'Parts list is empty.',
+        notes_empty: 'No notes yet.', new_idea_aria: 'New idea', new_idea_ph: 'Jot down an idea',
+        write_btn: 'Save', reminders_empty: 'No active reminders.',
+        holo_placeholder: 'Preview model. Ask Nova to design a part or build one yourself',
+        holo_no_preview: 'Cannot preview this format here — open it in Bambu Studio',
+        holo_all_done: 'All phases done — model fully printed',
+        holo_progress: 'Phases done: {done} of {total}. Complete phases to print the rest',
+        price_on_site: 'See price on site', cheapest_short: 'cheapest', fastest_short: 'fastest',
+        cheapest_tag: 'Cheapest', fastest_tag: 'Fastest',
+        find_price_aria: 'Part to search', find_price_ph: 'Find price: SG90', on_kaspi: 'Kaspi',
+        toast_enter_part: 'Enter a part to search', toast_enter_part_short: 'Enter a part name',
+        missing_in_proj: 'Missing in project:', pcs_short: 'pcs',
+        toast_idea_saved: 'Idea saved to notes',
+        toast_3d_loading: '3D viewer is still loading',
+        toast_attach_types: 'Only PDF, DOCX, and text files are supported',
+        toast_attach_size: 'File is too large (max 15 MB)',
+        toast_attach_read_err: 'Could not read file',
+        file_prefix: 'File: {name}', toast_copied: 'Copied',
+        toast_stopping: 'Stopping reply…', toast_recognizing: 'Recognizing…',
+        toast_waiting_speech: 'Waiting for speech…', toast_listening: 'Listening…',
+        toast_not_recognized: 'Speech not recognized.',
+        idle_reply_hint: 'Click the star and speak, or type what to do',
+        copy_btn: 'Copy', inspect_card: 'Inspect {name}',
+        toast_model_gone: 'This model no longer exists',
+        phases_title: 'Phases', parts_title: 'Parts',
+        rename_phase: 'Rename phase', delete_phase: 'Delete phase',
+        phase_name_aria: 'Phase name', new_phase_ph: 'New phase',
+        edit_part: 'Edit part', remove_part: 'Remove from project',
+        bought_btn: 'Bought', price_btn: 'Price',
+        part_name_aria: 'Part name', qty_aria: 'Quantity', price_aria: 'Unit price',
+        price_ph: 'Price, ₸', notes_ph: 'Notes', new_part_ph: 'New part',
+        export_bom: 'Export BOM (.xlsx)', estimate_kaspi: 'Estimate on Kaspi',
+        estimating_kaspi: 'Searching Kaspi…', consume_inv: 'Deduct from inventory',
+        budget_label: 'Budget:', budget_buy: 'to buy',
+        edit_btn: 'Edit', edit_short: 'Edit', delete_btn: 'Delete', delete_project: 'Delete project',
+        proj_name_aria: 'Project name', proj_brief_aria: 'Project description', proj_brief_ph: 'Short description',
+        pinout_title: 'Pinout', pin_col_dev: 'Device', pin_col_pin: 'Pin', pin_col_mcu: 'MCU Pin',
+        pin_col_notes: 'Notes', pin_del_row: 'Delete row', pinout_empty: 'Pinout table is empty.',
+        pin_ph_dev: 'Device (e.g. HC-SR04)', pin_ph_pin: 'Pin (TRIG)', pin_ph_mcu: 'MCU Pin (GPIO5)',
+        toast_proj_name_req: 'Enter a project name', toast_proj_created: 'Project created',
+        confirm_del_proj: 'Delete project "{name}" along with its 3D models and saved searches? This cannot be undone.',
+        toast_proj_deleted: 'Project deleted', toast_phase_added: 'Phase added',
+        toast_part_name_req: 'Enter a part name', toast_part_added: 'Part added to project',
+        toast_proj_name_empty: 'Project name cannot be empty', toast_proj_updated: 'Project updated',
+        toast_phase_name_empty: 'Phase name cannot be empty', toast_phase_updated: 'Phase updated',
+        confirm_del_phase: 'Delete phase "{title}"?', toast_phase_deleted: 'Phase deleted',
+        toast_part_updated: 'Part updated', toast_added_inv: 'Added to inventory: {name}, {n} pcs',
+        confirm_consume: 'Deduct parts needed for "{name}" from inventory?',
+        toast_done: 'Done', toast_bom_dl: 'Downloading BOM (.xlsx)',
+        toast_kaspi_upd: 'Prices updated: {n}', toast_kaspi_none: 'No new prices found',
+        toast_pin_req: 'Enter device and MCU pin', toast_pin_added: 'Pinout row added',
+        toast_part_removed: 'Part removed from project',
+        inv_no_match: 'No matches. Try another keyword.',
+        inv_empty: 'Inventory is empty. Add a part above or tell Nova what you have.',
+        inv_dec: 'Decrease by one', inv_inc: 'Increase by one',
+        confirm_inv_zero: 'Quantity is 0 — remove "{name}" from inventory?',
+        confirm_inv_last: 'This is the last one. Remove "{name}" from inventory?',
+        confirm_inv_del: 'Remove "{name}" from inventory?',
+        toast_inv_saved: 'Saved to inventory', toast_inv_deleted: 'Removed from inventory',
+        models_empty: 'No models yet. Set dimensions above and click "Save to project".',
+        bambu_short: 'Bambu', open_bambu_title: 'Open in Bambu Studio', delete_model: 'Delete model',
+        specify_ph: 'Required', yes: 'Yes', no: 'No',
+        spool_note_only: 'Estimated filament: up to {g} g.',
+        spool_note_cost: 'Estimated filament: up to {g} g (~{c} ₸).',
+        toast_model_ext: 'Only .stl, .obj, and .3mf files are supported',
+        toast_model_size: 'File exceeds 25 MB',
+        confirm_replace: '{msg} Replace it?',
+        toast_uploaded: 'Uploaded: {name}', confirm_del_model: 'Delete 3D model "{name}"?',
+        toast_model_deleted: 'Model deleted',
+        model_unsaved: '{name}.stl (unsaved preview)',
+        checking_model: 'Inspecting model…',
+        inspect_title: 'Print check', inspect_ok: 'Ready', inspect_warn: 'Issues',
+        inspect_size: 'Size:', inspect_mesh: 'Mesh:', mesh_wt: 'watertight', mesh_open: 'open edges',
+        inspect_tris: 'Triangles:', inspect_vol: 'Volume:', inspect_weight: 'Weight (100%):',
+        inspect_filament: 'Filament:', inspect_bed: 'Bed:', bed_fits: 'fits', bed_no: 'too large',
+        toast_dl_model: 'Downloading 3D model: {name}',
+        toast_pick_model: 'Select a model or set parameters first',
+        toast_saved_model: 'Saved: {name}, {proj}',
+        toast_opened_bambu: 'Opened in Bambu Studio: {name}',
+        toast_opened_folder: 'Opened models folder',
+        search_in_store: 'Search in store:', add_to_budget: 'Add to budget',
+        toast_price_saved: 'Saved price {p} ₸ for "{name}"',
+        offers_none: 'No offers found. Try another query or open the stores above.',
+        saved_picks_empty: 'No saved searches for this project yet.',
+        searching_kaspi: 'Searching Kaspi…',
+        searching_kaspi_long: 'Checking offers on Kaspi. This usually takes 5–15 seconds.',
+        rating_lbl: 'rating',
+        note_name_lbl: 'Title', note_text_lbl: 'Text',
+        note_save: 'Save note', note_update: 'Update note',
+        toast_note_name: 'Enter a note title', confirm_note_replace: '{msg} Replace its text?',
+        toast_note_saved: 'Note saved', toast_note_updated: 'Note updated',
+        confirm_note_del: 'Delete note "{name}"?', toast_note_deleted: 'Note deleted',
+        rem_text_lbl: 'Reminder text', rem_min_lbl: 'In how many minutes', rem_time_lbl: 'or at time',
+        rem_repeat_lbl: 'Repeat', rep_once: 'Once', rep_daily: 'Daily',
+        rep_weekdays: 'Weekdays', rep_weekly: 'Weekly',
+        rem_add_btn: 'Add reminder', toast_rem_text: 'Enter reminder text',
+        toast_rem_when: 'Specify minutes or HH:MM time', toast_rem_added: 'Reminder added',
+        toast_rem_deleted: 'Reminder deleted',
+        prof_printer: '3D printer', prof_bed_x: 'Bed X, mm', prof_bed_y: 'Bed Y, mm', prof_bed_z: 'Bed Z, mm',
+        prof_filament: 'Filament', prof_nozzle: 'Nozzle, mm', prof_city: 'City (weather)',
+        prof_kaspi_city: 'Kaspi city', prof_controllers: 'Controllers',
+        prof_notes: 'About you / workshop notes', prof_save: 'Save profile',
+        prof_apps_title: 'Custom apps', prof_apps_empty: 'No custom apps yet.',
+        prof_app_name: 'Name', prof_app_path: 'Path to .exe', prof_app_add: 'Add app',
+        prof_app_del: 'Remove app', toast_prof_saved: 'Profile saved',
+        toast_app_req: 'Enter app name and path', toast_app_added: 'App added to profile',
+        pal_section: 'Section', pal_panel: 'Panel', pal_action: 'Action',
+        pal_project: 'Project', pal_model: 'Model', pal_ask: 'Ask Nova: {q}',
+        toast_queued_chat: 'Nova is still replying. Your question is waiting in the input box',
+        toast_attached: 'Attached file: {name}',
+        wake_waiting: 'Waiting for "{word}"…',
+        diag_line: 'Mic: RMS {rms} ({eng})', diag_heard: ' · heard: "{text}"',
+        eng_vosk: 'Vosk local', eng_google: 'Google', eng_windows: 'Windows',
+        cad_load_err: 'Failed to load 3D model into scene',
+        cad_3mf_hint: 'Only .stl and .obj preview in the browser, but you can open this file in Bambu Studio',
+        swatch_title: '{name} filament',
+      },
+    };
+
+    const STATUS_EN = {
+      'Готов к работе': 'Ready',
+      'Думаю...': 'Thinking…',
+      'Думаю…': 'Thinking…',
+      'Слушаю...': 'Listening…',
+      'Слушаю…': 'Listening…',
+      'Жду речь...': 'Waiting for speech…',
+      'Жду речь…': 'Waiting for speech…',
+      'Распознаю...': 'Recognizing…',
+      'Распознаю…': 'Recognizing…',
+      'Ожидаю подтверждение...': 'Awaiting confirmation…',
+      'Ожидаю подтверждение…': 'Awaiting confirmation…',
+      'Выполняю запрос...': 'Running request…',
+      'Выполняю запрос…': 'Running request…',
+      'Останавливаю...': 'Stopping…',
+      'Останавливаю…': 'Stopping…',
+      'Повтори фразу...': 'Say again…',
+      'Формирую ответ...': 'Writing reply…',
+      'Пишу текст файла...': 'Writing file…',
+      'Ищу в интернете...': 'Searching web…',
+      'Читаю страницу...': 'Reading page…',
+      'Ищу цены на Kaspi...': 'Searching Kaspi…',
+      'Оцениваю цены деталей на Kaspi...': 'Estimating prices…',
+      'Нет связи с Nova': 'Offline',
+      'Подключение…': 'Connecting…',
+    };
+
+    const REPEAT_EN = {
+      'Каждый день': 'Daily',
+      'По будням': 'Weekdays',
+      'Каждую неделю': 'Weekly',
+    };
+
+    const PART_TITLES_EN = {
+      case: 'Board enclosure with lid', bracket: 'L-bracket with holes', hook: 'Wall hook',
+      clamp: 'Pipe / cable clamp', standoff: 'Standoff / spacer', gear: 'Spur gear',
+      knob: 'Shaft knob', nema17: 'NEMA 17 motor mount', servo: 'SG90 servo mount',
+      bearing: 'Bearing housing', stand: 'Phone stand', tray: 'Organizer tray',
+      plate: 'Plate with holes', coupler: 'Shaft coupler', battery18650: '18650 battery holder',
+      hcsr04: 'HC-SR04 sensor mount', oled: 'OLED 0.96 mount', clip: 'Cable clip',
+    };
+
+    const PART_PARAM_LABELS_EN = {
+      board: 'Board', width: 'Width', depth: 'Depth', height: 'Height', wall: 'Wall',
+      thickness: 'Thickness', usb: 'USB cutout', usb_shift: 'Cutout offset', lid: 'Screw lid',
+      screw: 'Lid screws', vents: 'Air vents', ears: 'Wall ears', hole: 'Screw hole',
+      rib: 'Support rib', reach: 'Reach', diameter: 'Diameter', outer: 'Outer diameter',
+      hex: 'Hex shape', teeth: 'Teeth', module: 'Module', bore: 'Shaft bore',
+      shaft: 'Shaft diameter', flat: 'D-shaft flat', base: 'Base depth', bearing: 'Bearing',
+      angle: 'Back angle', gap: 'Phone slot', cols: 'Columns', rows: 'Rows',
+      radius: 'Corner radius', shaft1: 'Shaft 1', shaft2: 'Shaft 2', set_screw: 'Set screws',
+      cells: 'Cells', count: 'Channels',
+    };
+
+    const FILAMENT_NAMES_EN = {
+      'Янтарный': 'Amber', 'Оранжевый': 'Orange', 'Мятный': 'Mint',
+      'Голубой': 'Sky', 'Сиреневый': 'Lilac', 'Белый': 'White',
+    };
+
+    function t(key, vars = null) {
+      const dict = I18N[currentLang] || I18N.ru;
+      let str = dict[key] ?? I18N.ru[key] ?? key;
+      if (vars) {
+        for (const [k, v] of Object.entries(vars)) str = str.replaceAll(`{${k}}`, String(v));
+      }
+      return str;
+    }
+    window.novaT = t;
+
+    function trStatus(text) {
+      const s = String(text || '');
+      if (currentLang !== 'en') return s || t('ready');
+      return STATUS_EN[s] || s || t('ready');
+    }
+
+    function trRepeat(label) {
+      if (currentLang !== 'en') return label || '';
+      return REPEAT_EN[label] || label || '';
+    }
+
+    function numLocale() {
+      return currentLang === 'en' ? 'en-US' : 'ru-RU';
+    }
+
+    function partTitle(p) {
+      return (currentLang === 'en' && PART_TITLES_EN[p.key]) ? PART_TITLES_EN[p.key] : p.title;
+    }
+
+    function partParamLabel(p) {
+      return (currentLang === 'en' && PART_PARAM_LABELS_EN[p.key]) ? PART_PARAM_LABELS_EN[p.key] : p.label;
+    }
+
+    function applyStaticI18n() {
+      document.documentElement.lang = currentLang;
+      document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+      document.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+      document.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+      document.querySelectorAll('#langSwitch .lang-btn').forEach((b) => {
+        b.setAttribute('aria-pressed', b.dataset.lang === currentLang);
+      });
+    }
+
+    function setLanguage(lang) {
+      currentLang = lang === 'en' ? 'en' : 'ru';
+      localStorage.setItem('nova_lang', currentLang);
+      applyStaticI18n();
+      syncTtsUi(document.getElementById('ttsToggle')?.checked ?? true);
+      setRecording(isListening);
+      // Filament swatches tooltips
+      document.querySelectorAll('.swatch').forEach((b) => {
+        const ruName = b.dataset.name || '';
+        const disp = currentLang === 'en' ? (FILAMENT_NAMES_EN[ruName] || ruName) : ruName;
+        b.title = t('swatch_title', { name: disp });
+        b.setAttribute('aria-label', b.title);
+      });
+      // Dimensions button
+      const dimsBtn = document.getElementById('dimsBtn');
+      if (dimsBtn) dimsBtn.textContent = t(dimsBtn.getAttribute('aria-pressed') === 'true' ? 'hide_dims' : 'show_dims');
+      // CAD catalog dropdown & active part fields (preserve values)
+      if (partsCatalog) {
+        const grp = document.querySelector('#cad-shape optgroup');
+        if (grp) {
+          grp.label = t('ready_parts_group');
+          grp.querySelectorAll('option').forEach((opt) => {
+            const p = partsCatalog.find((x) => `part:${x.key}` === opt.value);
+            if (p) opt.textContent = partTitle(p);
+          });
+        }
+        const curPart = currentPart();
+        if (curPart) {
+          document.querySelectorAll('#cad-part-fields label').forEach((lbl) => {
+            const key = lbl.htmlFor?.replace(/^cad-p-/, '');
+            const p = curPart.params.find((x) => x.key === key);
+            if (p) lbl.textContent = partParamLabel(p);
+          });
+          document.querySelectorAll('#cad-part-fields [data-param]').forEach((el) => {
+            const p = curPart.params.find((x) => x.key === el.dataset.param);
+            if (!p) return;
+            if (el.tagName === 'SELECT') {
+              [...el.options].forEach((o) => { o.textContent = optionLabel(o.value); });
+            } else if (p.required && !p.default) {
+              el.placeholder = t('specify_ph');
+            }
+          });
+        }
+      }
+      const round = ['cylinder', 'tube'].includes(document.getElementById('cad-shape')?.value);
+      const wLbl = document.getElementById('cad-w-label');
+      if (wLbl) wLbl.textContent = t(round ? 'label_diam_mm' : 'label_width_mm');
+      // Refresh dynamic views
+      renderProjectSelect();
+      for (const id of ['cad-project', 'analog-project']) {
+        const sel = document.getElementById(id);
+        if (sel?.options[0]?.value === '_general') sel.options[0].textContent = t('general_folder');
+      }
+      renderMindMapNodes();
+      renderModelsList();
+      if (activeModel) {
+        document.getElementById('viewer-status').textContent = `${activeModel.filename}, ${projectName(activeModel.project_slug)}`;
+        inspectSelectedModel(activeModel);
+      } else if (isParametricPreview) {
+        document.getElementById('viewer-status').textContent = t('model_unsaved', { name: getCadFormParams().name });
+      } else {
+        document.getElementById('viewer-status').textContent = t('model_none');
+      }
+      if (activeScreen === 'projects' && projectsCache.length) {
+        const idx = projectsCache.findIndex((p) => p.slug === selectedProjectSlug);
+        if (idx >= 0) selectProject(idx);
+      } else if (activeScreen === 'projects') {
+        document.getElementById('project-detail').innerHTML = `<p class="empty">${escapeHtml(t('projects_empty_long'))}</p>`;
+      }
+      if (activeScreen === 'inventory') renderInventory();
+      if (activeScreen === 'prices') {
+        if (lastAnalogsData) renderAnalogsFromCache();
+        else document.getElementById('analog-results').innerHTML = `<p class="empty wide">${escapeHtml(t('prices_empty'))}</p>`;
+      }
+      if (activeDrawer) {
+        const titles = { notes: 'nav_notes', reminders: 'nav_reminders', status: 'nav_status', profile: 'nav_profile' };
+        if (titles[activeDrawer]) document.getElementById('drawer-title').textContent = t(titles[activeDrawer]);
+        if (activeDrawer === 'notes') renderNotesDrawer();
+        else if (activeDrawer === 'reminders') renderRemindersDrawer();
+        else if (activeDrawer === 'profile') renderProfileDrawer();
+      }
+      // Update existing chat message copy buttons & model cards
+      document.querySelectorAll('.msg-copy, .code-copy').forEach((b) => { b.textContent = t('copy_btn'); });
+      if (!document.getElementById('messagesList')?.childElementCount) {
+        document.getElementById('coreLastReply').textContent = t('idle_reply_hint');
+      }
+      document.querySelectorAll('.msg-model').forEach((card) => {
+        if (card.dataset.filename) {
+          const sp = card.querySelector('span');
+          if (sp) sp.textContent = t('inspect_card', { name: card.dataset.filename });
+        }
+      });
+      if (chatAttachment) {
+        document.getElementById('chatAttachName').textContent = t('file_prefix', { name: chatAttachment.filename });
+      }
+      window.nova3D?.refreshLang?.();
+      if (palette?.open) renderPalette();
+      triggerImmediatePoll();
+    }
+
     /* ============================================================
        1. СОСТОЯНИЕ ПРИЛОЖЕНИЯ
        ============================================================ */
@@ -1887,7 +2506,7 @@
     });
 
     function viewerToggleWireframe() {
-      if (!window.nova3D) return showToast('Просмотр 3D ещё загружается', 'error');
+      if (!window.nova3D) return showToast(t('toast_3d_loading'), 'error');
       const on = window.nova3D.toggleWireframe();
       const btn = document.getElementById('wireBtn');
       btn.setAttribute('aria-pressed', on);
@@ -1895,16 +2514,16 @@
     }
 
     function viewerToggleDims() {
-      if (!window.nova3D) return showToast('Просмотр 3D ещё загружается', 'error');
+      if (!window.nova3D) return showToast(t('toast_3d_loading'), 'error');
       const on = window.nova3D.toggleDims();
       const btn = document.getElementById('dimsBtn');
       btn.setAttribute('aria-pressed', on);
-      btn.textContent = on ? 'Скрыть размеры' : 'Показать размеры';
+      btn.textContent = t(on ? 'hide_dims' : 'show_dims');
     }
 
     function viewerResetCamera() {
       if (window.nova3D) window.nova3D.resetCamera();
-      else showToast('Просмотр 3D ещё загружается', 'error');
+      else showToast(t('toast_3d_loading'), 'error');
     }
 
     async function apiRequest(url, options = {}) {
@@ -1915,7 +2534,7 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const detail = typeof data.detail === 'string' ? data.detail : `Ошибка ${res.status}`;
+        const detail = typeof data.detail === 'string' ? data.detail : `${currentLang === 'en' ? 'Error' : 'Ошибка'} ${res.status}`;
         throw Object.assign(new Error(detail), { status: res.status });
       }
       return data;
@@ -1986,7 +2605,9 @@
       for (const [name, color] of FILAMENTS) {
         const b = document.createElement('button');
         b.className = 'swatch';
-        b.title = `${name} пластик`;
+        b.dataset.name = name;
+        const disp = currentLang === 'en' ? (FILAMENT_NAMES_EN[name] || name) : name;
+        b.title = t('swatch_title', { name: disp });
         b.setAttribute('aria-label', b.title);
         b.dataset.color = color;
         b.style.setProperty('--c', color);
@@ -2029,7 +2650,7 @@
     }
 
     function projectName(slug) {
-      if (slug === '_general') return 'Общая папка';
+      if (slug === '_general') return t('general_folder');
       return projectsCache.find((p) => p.slug === slug)?.name || slug;
     }
 
@@ -2133,7 +2754,7 @@
       sel.disabled = !projectsCache.length;
       sel.innerHTML = projectsCache.length
         ? projectsCache.map((p) => `<option value="${escapeHtml(p.slug)}">${escapeHtml(p.name || p.slug)}</option>`).join('')
-        : '<option value="">Проектов пока нет</option>';
+        : `<option value="">${escapeHtml(t('no_projects_opt'))}</option>`;
       if (selectedProjectSlug) sel.value = selectedProjectSlug;
     }
 
@@ -2158,7 +2779,7 @@
 
     function progressHtml(phases) {
       return `
-        <div class="small muted" style="margin:10px 0 6px;">Готово этапов: ${phases.filter((x) => x.done).length} из ${phases.length}</div>
+        <div class="small muted" style="margin:10px 0 6px;">${escapeHtml(t('phases_progress', { done: phases.filter((x) => x.done).length, total: phases.length }))}</div>
         ${layersHtml(phases)}`;
     }
 
@@ -2184,17 +2805,17 @@
       if (nextIdx >= 0) {
         nextEl.innerHTML = `
           <div class="next-title ${(phases[nextIdx].title || '').length > 34 ? 'long' : ''}">${escapeHtml(phases[nextIdx].title || '')}</div>
-          <button class="btn primary" onclick="togglePhase(${nextIdx + 1}, true)">Готово</button>`;
+          <button class="btn primary" onclick="togglePhase(${nextIdx + 1}, true)">${escapeHtml(t('done_btn'))}</button>`;
       } else if (phases.length) {
-        nextEl.innerHTML = '<div class="next-title">Все этапы готовы</div>';
+        nextEl.innerHTML = `<div class="next-title">${escapeHtml(t('all_phases_done'))}</div>`;
       } else if (proj) {
         nextEl.innerHTML = `
-          <p class="muted">В проекте нет этапов. Добавь первый, и он появится здесь.</p>
-          <button class="btn" onclick="switchScreen('projects')">Добавить этап</button>`;
+          <p class="muted">${escapeHtml(t('no_phases_hint'))}</p>
+          <button class="btn" onclick="switchScreen('projects')">${escapeHtml(t('add_phase'))}</button>`;
       } else {
         nextEl.innerHTML = `
-          <p class="muted">Начни с проекта: в нём хранятся этапы, детали и 3D-модели.</p>
-          <button class="btn primary" onclick="switchScreen('projects'); toggleNewProject(true)">Создать проект</button>`;
+          <p class="muted">${escapeHtml(t('start_project_hint'))}</p>
+          <button class="btn primary" onclick="switchScreen('projects'); toggleNewProject(true)">${escapeHtml(t('create_project'))}</button>`;
       }
 
       // Проект и этапы: если этапов много, показываем участок вокруг текущего
@@ -2202,27 +2823,27 @@
         ? `<strong>${escapeHtml(proj.name || proj.slug)}</strong>
            ${proj.brief ? `<div class="small muted">${escapeHtml(proj.brief)}</div>` : ''}
            ${phases.length ? progressHtml(phases) : ''}`
-        : '<p class="muted">Проектов пока нет.</p>';
+        : `<p class="muted">${escapeHtml(t('projects_empty'))}</p>`;
       const hidden = Math.max(0, phases.length - 4);
       const from = Math.max(0, Math.min((nextIdx < 0 ? phases.length : nextIdx) - 1, hidden));
       document.getElementById('mm-plan-body').innerHTML =
         phases.map(phaseHtml).slice(from, from + 4).join('') +
-        (hidden ? `<div class="small muted">И ещё этапов: ${hidden}</div>` : '');
+        (hidden ? `<div class="small muted">${escapeHtml(t('more_phases', { n: hidden }))}</div>` : '');
 
       // Детали: сначала те, которых не хватает
       const parts = (proj?.parts || []).map((pt, i) => ({ pt, i, ...partStock(pt) }));
       const lacking = parts.filter((p) => p.missing).length;
       document.getElementById('mm-parts-body').innerHTML = parts.length
-        ? `<div class="small muted">${lacking ? `Не хватает деталей: ${lacking}` : 'Все детали есть'}</div>` +
+        ? `<div class="small muted">${escapeHtml(lacking ? t('parts_lacking', { n: lacking }) : t('parts_all_ok'))}</div>` +
           [...parts].sort((a, b) => Boolean(b.missing) - Boolean(a.missing)).slice(0, 4).map(({ pt, i, missing }) => `
             <div class="mm-item">
               <span class="grow clip" title="${escapeHtml(pt.name)}">${escapeHtml(pt.name)}</span>
               ${missing
-                ? `<span class="badge miss">нужно ${missing}</span><button class="btn sm" onclick="searchMissingPart(${i})">Найти</button>`
-                : '<span class="badge ok">есть</span>'}
+                ? `<span class="badge miss">${escapeHtml(t('need_qty', { n: missing }))}</span><button class="btn sm" onclick="searchMissingPart(${i})">${escapeHtml(t('find_btn'))}</button>`
+                : `<span class="badge ok">${escapeHtml(t('have_ok'))}</span>`}
             </div>`).join('') +
-          (parts.length > 4 ? `<div class="small muted">И ещё деталей: ${parts.length - 4}</div>` : '')
-        : '<p class="muted">Список деталей пуст.</p>';
+          (parts.length > 4 ? `<div class="small muted">${escapeHtml(t('more_parts', { n: parts.length - 4 }))}</div>` : '')
+        : `<p class="muted">${escapeHtml(t('parts_empty'))}</p>`;
 
       // 3D-модели и голограмма
       const filesEl = document.getElementById('mm-files-body');
@@ -2239,7 +2860,7 @@
           const btn = document.createElement('button');
           btn.className = 'thumb-btn';
           btn.title = m.filename;
-          btn.setAttribute('aria-label', `Показать ${m.filename}`);
+          btn.setAttribute('aria-label', `${currentLang === 'en' ? 'Show' : 'Показать'} ${m.filename}`);
           btn.setAttribute('aria-pressed', modelKey(m) === activeHoloKey);
           btn.onclick = () => selectHoloModel(findModelIndex(m));
           btn.append(makeThumb(m));
@@ -2258,10 +2879,10 @@
       document.getElementById('mm-notes-body').innerHTML = `
         ${notesCache.slice(0, 3).map((n) => `
           <button class="mm-pick clip" title="${escapeHtml(n.filename || '')}" onclick="openDrawer('notes')">${escapeHtml((n.content || '').trim().split('\n')[0] || n.filename)}</button>`).join('')
-          || '<p class="muted">Заметок пока нет.</p>'}
+          || `<p class="muted">${escapeHtml(t('notes_empty'))}</p>`}
         <div class="row">
-          <input class="grow" id="mm-quick-idea" type="text" aria-label="Новая идея" placeholder="Записать идею" onkeydown="if(event.key==='Enter') saveQuickIdea()" />
-          <button class="btn" onclick="saveQuickIdea()">Записать</button>
+          <input class="grow" id="mm-quick-idea" type="text" aria-label="${escapeHtml(t('new_idea_aria'))}" placeholder="${escapeHtml(t('new_idea_ph'))}" onkeydown="if(event.key==='Enter') saveQuickIdea()" />
+          <button class="btn" onclick="saveQuickIdea()">${escapeHtml(t('write_btn'))}</button>
         </div>`;
       document.getElementById('mm-quick-idea').value = savedIdeaDraft;
 
@@ -2269,7 +2890,7 @@
       document.getElementById('mm-telemetry-body').innerHTML = `
         ${remindersCache.slice(0, 2).map((r) => `
           <div class="mm-item"><span class="grow clip">${escapeHtml(r.text || '')}</span><span class="badge">${escapeHtml(r.due_at || '')}</span></div>`).join('')
-          || '<p class="muted">Активных напоминаний нет.</p>'}`;
+          || `<p class="muted">${escapeHtml(t('reminders_empty'))}</p>`}`;
 
       renderMindMapAnalogs();
       renderMissingParts();
@@ -2290,11 +2911,11 @@
       window.novaHolo?.setProgress(phases.length ? done / phases.length : 1);
       document.getElementById('holoBambuBtn').hidden = !m;
       document.getElementById('mm-model-note').textContent = !m
-        ? 'Это пример. Попроси Nova собрать деталь или собери её сам'
-        : !/\.(stl|obj)$/i.test(m.filename) ? 'Этот формат здесь не показать, открой его в Bambu Studio'
+        ? t('holo_placeholder')
+        : !/\.(stl|obj)$/i.test(m.filename) ? t('holo_no_preview')
         : !phases.length ? projectName(m.project_slug)
-        : done === phases.length ? 'Все этапы готовы, модель напечатана целиком'
-        : `Готово этапов: ${done} из ${phases.length}. Закрывай этапы, и модель допечатается`;
+        : done === phases.length ? t('holo_all_done')
+        : t('holo_progress', { done, total: phases.length });
     }
 
     function openHoloInBambu() {
@@ -2302,20 +2923,20 @@
     }
 
     function formatPrice(item) {
-      return item.price ? `${Number(item.price).toLocaleString('ru-RU')} ${item.currency || '₸'}` : 'Цена на сайте';
+      return item.price ? `${Number(item.price).toLocaleString(numLocale())} ${item.currency || '₸'}` : t('price_on_site');
     }
 
     function renderMindMapAnalogs() {
       const draft = document.getElementById('mm-analog-query')?.value || '';
       const { best_price: best, fastest_delivery: fast } = lastAnalogsData || {};
       const picks = [];
-      if (best) picks.push(['дешевле всех', best]);
-      if (fast && fast.url !== best?.url) picks.push(['быстрее всех', fast]);
+      if (best) picks.push([t('cheapest_short'), best]);
+      if (fast && fast.url !== best?.url) picks.push([t('fastest_short'), fast]);
 
       document.getElementById('mm-analogs-body').innerHTML = `
         <div class="row">
-          <input class="grow" id="mm-analog-query" type="text" aria-label="Деталь для поиска" placeholder="Найти цену: SG90" onkeydown="if(event.key==='Enter') searchAnalogsFromMap()" />
-          <button class="btn" onclick="searchAnalogsFromMap()">На Kaspi</button>
+          <input class="grow" id="mm-analog-query" type="text" aria-label="${escapeHtml(t('find_price_aria'))}" placeholder="${escapeHtml(t('find_price_ph'))}" onkeydown="if(event.key==='Enter') searchAnalogsFromMap()" />
+          <button class="btn" onclick="searchAnalogsFromMap()">${escapeHtml(t('on_kaspi'))}</button>
         </div>
         ${picks.map(([label, item]) => `
           <div class="mm-item">
@@ -2336,9 +2957,9 @@
       const box = document.getElementById('analog-missing');
       box.replaceChildren();
       if (!lacking.length) return;
-      box.append(Object.assign(document.createElement('span'), { className: 'muted', textContent: 'Не хватает в проекте:' }));
+      box.append(Object.assign(document.createElement('span'), { className: 'muted', textContent: t('missing_in_proj') }));
       for (const { pt, i, missing } of lacking) {
-        const b = Object.assign(document.createElement('button'), { className: 'btn sm', type: 'button', textContent: `${pt.name}, ${missing} шт.` });
+        const b = Object.assign(document.createElement('button'), { className: 'btn sm', type: 'button', textContent: `${pt.name}, ${missing} ${t('pcs_short')}` });
         b.onclick = () => searchMissingPart(i);
         box.append(b);
       }
@@ -2347,7 +2968,7 @@
     function searchAnalogsFromMap() {
       const q = document.getElementById('mm-analog-query').value.trim();
       if (q) return openPriceSearch(q, '');
-      showToast('Напиши, какую деталь искать', 'error');
+      showToast(t('toast_enter_part'), 'error');
     }
 
     async function openPriceSearch(part, specs) {
@@ -2372,7 +2993,7 @@
         });
         inp.value = '';
         pulseStar();
-        showToast('Идея сохранена в заметки', 'ok');
+        showToast(t('toast_idea_saved'), 'ok');
         await loadMindMapData();
       } catch (e) {
         showToast(e.message, 'error');
@@ -2439,7 +3060,7 @@
           const idx = res.indexOf(',');
           resolve(idx >= 0 ? res.slice(idx + 1) : res);
         };
-        reader.onerror = () => reject(new Error('Не удалось прочитать файл'));
+        reader.onerror = () => reject(new Error(t('toast_attach_read_err')));
         reader.readAsDataURL(file);
       });
     }
@@ -2447,17 +3068,17 @@
     async function attachChatFile(file) {
       if (!file) return false;
       if (!/\.(pdf|docx|txt|md|csv|json|py|ino|c|cpp|h|html|js|css|log|yaml|yml|ini|cfg)$/i.test(file.name)) {
-        showToast('Можно прикрепить PDF, DOCX и текстовые файлы', 'error');
+        showToast(t('toast_attach_types'), 'error');
         return false;
       }
       if (file.size > 15 * 1024 * 1024) {
-        showToast('Файл слишком большой (максимум 15 МБ)', 'error');
+        showToast(t('toast_attach_size'), 'error');
         return false;
       }
       try {
         const data_b64 = await readFileAsBase64(file);
         chatAttachment = { filename: file.name, data_b64 };
-        document.getElementById('chatAttachName').textContent = `Файл: ${file.name}`;
+        document.getElementById('chatAttachName').textContent = t('file_prefix', { name: file.name });
         document.getElementById('chatAttachBar').hidden = false;
         return true;
       } catch (e) {
@@ -2474,7 +3095,7 @@
     async function copyToClipboard(text) {
       try {
         await navigator.clipboard.writeText(text);
-        showToast('Скопировано', 'ok');
+        showToast(t('toast_copied'), 'ok');
       } catch (_) {
         const ta = document.createElement('textarea');
         ta.value = text;
@@ -2484,14 +3105,14 @@
         ta.select();
         document.execCommand('copy');
         ta.remove();
-        showToast('Скопировано', 'ok');
+        showToast(t('toast_copied'), 'ok');
       }
     }
 
     async function stopChat() {
       try {
         await apiRequest('/api/chat/stop', { method: 'POST' });
-        showToast('Останавливаю ответ…');
+        showToast(t('toast_stopping'));
       } catch (e) {
         showToast(e.message, 'error');
       }
@@ -2521,7 +3142,7 @@
       document.getElementById('ttsToggle').checked = enabled;
       document.getElementById('voiceOnMark').style.display = enabled ? '' : 'none';
       document.getElementById('voiceOffMark').style.display = enabled ? 'none' : '';
-      document.getElementById('voiceLabel').textContent = enabled ? 'Голос включён' : 'Голос выключен';
+      document.getElementById('voiceLabel').textContent = t(enabled ? 'voice_on' : 'voice_off');
     }
 
     function setStatus(text, state = '') {
@@ -2534,13 +3155,13 @@
     }
 
     function setRecording(on) {
-      const hint = on ? 'Завершить запись и отправить' : 'Сказать голосом';
+      const hint = t(on ? 'finish_rec' : 'speak_voice');
       document.querySelectorAll('.mic-btn').forEach((b) => {
         b.classList.toggle('recording', on);
         b.title = hint;
       });
       const orb = document.getElementById('coreOrb');
-      if (orb) orb.title = on ? hint : 'Нажми и говори';
+      if (orb) orb.title = on ? hint : t('orb_title');
     }
 
     function setControlsDisabled(disabled) {
@@ -2637,7 +3258,7 @@
           const copyBtn = document.createElement('button');
           copyBtn.type = 'button';
           copyBtn.className = 'btn quiet sm code-copy';
-          copyBtn.textContent = 'Копировать';
+          copyBtn.textContent = t('copy_btn');
           copyBtn.onclick = () => copyToClipboard(codeText);
           wrap.appendChild(copyBtn);
           lists = []; paragraph = null;
@@ -2703,11 +3324,12 @@
     function createModelCard(model) {
       const card = document.createElement('button');
       card.className = 'msg-model';
+      card.dataset.filename = model.filename;
       card.onclick = () => showModel(model);
       const label = document.createElement('span');
-      label.textContent = `Покрутить ${model.filename}`;
+      label.textContent = t('inspect_card', { name: model.filename });
       card.append(label);
-      const img = makeThumb(model, `Модель ${model.filename}`);
+      const img = makeThumb(model, `${t('pal_model')} ${model.filename}`);
       img.addEventListener('load', () => {
         const scroll = document.getElementById('chatScroll');
         if (scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 400) scroll.scrollTop = scroll.scrollHeight;
@@ -2722,7 +3344,7 @@
       switchScreen('cad');
       await loadModels();
       const idx = findModelIndex(model);
-      if (idx < 0) showToast('Этой модели уже нет', 'error');
+      if (idx < 0) showToast(t('toast_model_gone'), 'error');
       else selectModel(idx);
     }
 
@@ -2758,7 +3380,7 @@
           const cp = document.createElement('button');
           cp.type = 'button';
           cp.className = 'btn quiet sm msg-copy';
-          cp.textContent = 'Копировать';
+          cp.textContent = t('copy_btn');
           cp.onclick = () => copyToClipboard(m.text);
           foot.appendChild(cp);
         }
@@ -2780,7 +3402,7 @@
         list.innerHTML = '';
         welcome.classList.remove('hidden');
         container.classList.add('hidden');
-        document.getElementById('coreLastReply').textContent = 'Нажми на звезду и говори или напиши, что сделать';
+        document.getElementById('coreLastReply').textContent = t('idle_reply_hint');
       } else {
         welcome.classList.add('hidden');
         container.classList.remove('hidden');
@@ -2861,10 +3483,10 @@
         isBusy = Boolean(data.busy);
         isListening = Boolean(data.listening);
         hasPendingConfirm = Boolean(data.pending_confirmation);
-        const wakeWordLabel = data.wake_word || 'Нова';
+        const wakeWordLabel = data.wake_word || (currentLang === 'en' ? 'Nova' : 'Нова');
         const shownStatus = !isBusy && !isListening && !hasPendingConfirm && data.wake_active
-          ? `Жду «${wakeWordLabel}»…`
-          : (data.status_text || 'Готов к работе');
+          ? t('wake_waiting', { word: wakeWordLabel })
+          : trStatus(data.status_text);
         setStatus(shownStatus, isBusy ? 'pulse' : '');
         document.getElementById('brand').classList.toggle('thinking', isBusy && !isListening && !hasPendingConfirm);
         setRecording(isListening);
@@ -2894,9 +3516,9 @@
           const showDiag = Boolean(data.wake_active || data.listening || data.wake_word_enabled);
           diagEl.hidden = !showDiag;
           if (showDiag) {
-            const engineTag = data.stt_provider === 'windows' ? 'Windows' : (data.vosk_available ? 'Vosk локально' : 'Google');
-            const rmsText = `Микрофон: RMS ${Math.round(Number(data.mic_rms || 0))} (${engineTag})`;
-            diagEl.textContent = data.wake_last_heard ? `${rmsText} · услышал: «${data.wake_last_heard}»` : rmsText;
+            const engKey = data.stt_provider === 'windows' ? 'eng_windows' : (data.vosk_available ? 'eng_vosk' : 'eng_google');
+            const rmsText = t('diag_line', { rms: Math.round(Number(data.mic_rms || 0)), eng: t(engKey) });
+            diagEl.textContent = data.wake_last_heard ? rmsText + t('diag_heard', { text: data.wake_last_heard }) : rmsText;
           }
         }
 
@@ -2919,7 +3541,7 @@
         if (myEpoch === stateEpoch) {
           isOffline = true;
           hasPendingConfirm = false;
-          setStatus('Нет связи с Nova', 'offline');
+          setStatus(t('offline'), 'offline');
         }
       } finally {
         pollInFlight = false;
@@ -2977,7 +3599,7 @@
       if (isListening) {
         try {
           await apiRequest('/api/voice/stop', { method: 'POST' });
-          setStatus('Распознаю…', 'pulse');
+          setStatus(t('toast_recognizing'), 'pulse');
         } catch (e) {
           showToast(e.message, 'error');
         }
@@ -2989,7 +3611,7 @@
       isListening = true;
       pulseStar();
       setRecording(true);
-      setStatus('Жду речь…', 'pulse');
+      setStatus(t('toast_waiting_speech'), 'pulse');
       setControlsDisabled(true);
       schedulePoll(400);
 
@@ -2999,7 +3621,7 @@
           body: JSON.stringify({ active_project: selectedProjectSlug || '' }),
         });
         if (!res.ok) {
-          showToast(res.error || 'Речь не распознана.', 'error');
+          showToast(res.error || t('toast_not_recognized'), 'error');
           isBusy = false;
         }
       } catch (e) {
@@ -3064,7 +3686,7 @@
           renderProjectSelect();
           listEl.innerHTML = '';
           document.getElementById('project-detail').innerHTML =
-            '<p class="empty">Проектов пока нет. Нажми «Новый проект» или попроси Nova в чате.</p>';
+            `<p class="empty">${escapeHtml(t('projects_empty_long'))}</p>`;
           renderMindMapNodes();
           return;
         }
@@ -3076,7 +3698,7 @@
           const phases = p.phases || [];
           item.innerHTML = `
             <strong>${escapeHtml(p.name || p.slug)}</strong>
-            <span class="small muted">${phases.length ? `Готово этапов: ${phases.filter((x) => x.done).length} из ${phases.length}` : 'Этапов пока нет'}</span>
+            <span class="small muted">${escapeHtml(phases.length ? t('phases_progress', { done: phases.filter((x) => x.done).length, total: phases.length }) : t('no_phases_yet'))}</span>
             ${phases.length ? layersHtml(phases) : ''}
           `;
           listEl.appendChild(item);
@@ -3108,19 +3730,19 @@
       const phasesHtml = phases.map((ph, i) => editingPhaseIdx === i
         ? `<div class="list-row">
             <div class="inline-edit">
-              <input class="grow" id="proj-edit-phase-${i}" type="text" value="${escapeHtml(ph.title || '')}" aria-label="Название этапа" onkeydown="if(event.key==='Enter') savePhaseEdit(${i + 1}); if(event.key==='Escape') cancelPhaseEdit();" />
-              <button class="btn primary sm" onclick="savePhaseEdit(${i + 1})">Сохранить</button>
-              <button class="btn quiet sm" onclick="cancelPhaseEdit()">Отмена</button>
+              <input class="grow" id="proj-edit-phase-${i}" type="text" value="${escapeHtml(ph.title || '')}" aria-label="${escapeHtml(t('phase_name_aria'))}" onkeydown="if(event.key==='Enter') savePhaseEdit(${i + 1}); if(event.key==='Escape') cancelPhaseEdit();" />
+              <button class="btn primary sm" onclick="savePhaseEdit(${i + 1})">${escapeHtml(t('save'))}</button>
+              <button class="btn quiet sm" onclick="cancelPhaseEdit()">${escapeHtml(t('cancel'))}</button>
             </div>
           </div>`
         : `<div class="list-row">
             <div class="grow">${phaseHtml(ph, i)}</div>
             <div class="row-actions">
-              <button class="btn quiet sm square" title="Переименовать этап" aria-label="Переименовать этап" onclick="startPhaseEdit(${i})">✎</button>
-              <button class="btn quiet danger sm square" title="Удалить этап" aria-label="Удалить этап" onclick="deleteProjectPhase(${i})">×</button>
+              <button class="btn quiet sm square" title="${escapeHtml(t('rename_phase'))}" aria-label="${escapeHtml(t('rename_phase'))}" onclick="startPhaseEdit(${i})">✎</button>
+              <button class="btn quiet danger sm square" title="${escapeHtml(t('delete_phase'))}" aria-label="${escapeHtml(t('delete_phase'))}" onclick="deleteProjectPhase(${i})">×</button>
             </div>
           </div>`
-      ).join('') || '<p class="muted">Этапов пока нет.</p>';
+      ).join('') || `<p class="muted">${escapeHtml(t('no_phases_yet'))}</p>`;
 
       let totalBudget = 0;
       let missingBudget = 0;
@@ -3141,47 +3763,48 @@
         if (editingPartIdx === i) {
           return `<div class="list-row">
             <div class="inline-edit">
-              <input style="flex:1 1 130px;" id="proj-edit-part-name-${i}" type="text" value="${escapeHtml(pt.name || '')}" aria-label="Название детали" />
-              <input style="width:68px;" id="proj-edit-part-qty-${i}" type="number" min="1" value="${need}" aria-label="Количество" />
-              <input style="width:92px;" id="proj-edit-part-price-${i}" type="number" min="0" step="1" value="${unitPrice || ''}" placeholder="Цена, ₸" aria-label="Цена за штуку" />
-              <input style="flex:1 1 110px;" id="proj-edit-part-notes-${i}" type="text" value="${escapeHtml(pt.notes || '')}" placeholder="Примечание" aria-label="Примечание" />
-              <button class="btn primary sm" onclick="savePartEdit(${i})">Сохранить</button>
-              <button class="btn quiet sm" onclick="cancelPartEdit()">Отмена</button>
+              <input style="flex:1 1 130px;" id="proj-edit-part-name-${i}" type="text" value="${escapeHtml(pt.name || '')}" aria-label="${escapeHtml(t('part_name_aria'))}" />
+              <input style="width:68px;" id="proj-edit-part-qty-${i}" type="number" min="1" value="${need}" aria-label="${escapeHtml(t('qty_aria'))}" />
+              <input style="width:92px;" id="proj-edit-part-price-${i}" type="number" min="0" step="1" value="${unitPrice || ''}" placeholder="${escapeHtml(t('price_ph'))}" aria-label="${escapeHtml(t('price_aria'))}" />
+              <input style="flex:1 1 110px;" id="proj-edit-part-notes-${i}" type="text" value="${escapeHtml(pt.notes || '')}" placeholder="${escapeHtml(t('notes_ph'))}" aria-label="${escapeHtml(t('notes_ph'))}" />
+              <button class="btn primary sm" onclick="savePartEdit(${i})">${escapeHtml(t('save'))}</button>
+              <button class="btn quiet sm" onclick="cancelPartEdit()">${escapeHtml(t('cancel'))}</button>
             </div>
           </div>`;
         }
-        const priceBadge = unitPrice > 0 ? `<span class="badge">${Math.round(unitPrice).toLocaleString('ru-RU')} ₸/шт</span>` : '';
+        const unitLbl = currentLang === 'en' ? 'pc' : 'шт';
+        const priceBadge = unitPrice > 0 ? `<span class="badge">${Math.round(unitPrice).toLocaleString(numLocale())} ₸/${unitLbl}</span>` : '';
         return `
           <div class="list-row">
             <div class="grow">
-              <strong>${escapeHtml(pt.name || '')}</strong>, ${need} шт.
+              <strong>${escapeHtml(pt.name || '')}</strong>, ${need} ${escapeHtml(t('pcs_short'))}
               ${pt.notes ? `<div class="small muted">${escapeHtml(pt.notes)}</div>` : ''}
               <div class="row" style="flex-wrap:wrap; gap:6px; margin-top:4px;">
-                <span class="badge ${missing ? 'miss' : 'ok'}">${missing ? `не хватает ${missing}` : `есть ${have}`}</span>
+                <span class="badge ${missing ? 'miss' : 'ok'}">${escapeHtml(missing ? t('missing_n', { n: missing }) : t('have_n', { n: have }))}</span>
                 ${priceBadge}
               </div>
             </div>
             <div class="row-actions" style="flex-wrap:wrap;">
-              ${missing ? `<button class="btn sm" onclick="markPartBought(${i})">Купил</button>` : ''}
-              ${missing ? `<button class="btn sm" onclick="searchMissingPart(${i})">Цена</button>` : ''}
-              <button class="btn quiet sm square" title="Изменить деталь" aria-label="Изменить деталь" onclick="startPartEdit(${i})">✎</button>
-              <button class="btn quiet danger sm square" title="Убрать из проекта" aria-label="Убрать из проекта" onclick="removeProjectPart(${i})">×</button>
+              ${missing ? `<button class="btn sm" onclick="markPartBought(${i})">${escapeHtml(t('bought_btn'))}</button>` : ''}
+              ${missing ? `<button class="btn sm" onclick="searchMissingPart(${i})">${escapeHtml(t('price_btn'))}</button>` : ''}
+              <button class="btn quiet sm square" title="${escapeHtml(t('edit_part'))}" aria-label="${escapeHtml(t('edit_part'))}" onclick="startPartEdit(${i})">✎</button>
+              <button class="btn quiet danger sm square" title="${escapeHtml(t('remove_part'))}" aria-label="${escapeHtml(t('remove_part'))}" onclick="removeProjectPart(${i})">×</button>
             </div>
           </div>`;
-      }).join('') || '<p class="muted">Список деталей пуст.</p>';
+      }).join('') || `<p class="muted">${escapeHtml(t('parts_empty'))}</p>`;
 
       const budgetHtml = hasAnyPrice
-        ? `<div class="project-budget">Бюджет: <strong>${Math.round(totalBudget).toLocaleString('ru-RU')} ₸</strong>${missingBudget > 0 ? ` · докупить на <strong>${Math.round(missingBudget).toLocaleString('ru-RU')} ₸</strong>` : ''}</div>`
+        ? `<div class="project-budget">${escapeHtml(t('budget_label'))} <strong>${Math.round(totalBudget).toLocaleString(numLocale())} ₸</strong>${missingBudget > 0 ? ` · ${escapeHtml(t('budget_buy'))} <strong>${Math.round(missingBudget).toLocaleString(numLocale())} ₸</strong>` : ''}</div>`
         : '';
 
       const headHtml = editingProjectInfo
         ? `<div class="project-head">
             <div class="stack grow" style="gap:8px; max-width:560px;">
-              <input id="proj-edit-name" type="text" value="${escapeHtml(p.name || p.slug)}" aria-label="Название проекта" />
-              <input id="proj-edit-brief" type="text" value="${escapeHtml(p.brief || '')}" placeholder="Короткое описание" aria-label="Описание проекта" />
+              <input id="proj-edit-name" type="text" value="${escapeHtml(p.name || p.slug)}" aria-label="${escapeHtml(t('proj_name_aria'))}" />
+              <input id="proj-edit-brief" type="text" value="${escapeHtml(p.brief || '')}" placeholder="${escapeHtml(t('proj_brief_ph'))}" aria-label="${escapeHtml(t('proj_brief_aria'))}" />
               <div class="row">
-                <button class="btn primary sm" onclick="saveProjectEdit()">Сохранить</button>
-                <button class="btn quiet sm" onclick="cancelProjectEdit()">Отмена</button>
+                <button class="btn primary sm" onclick="saveProjectEdit()">${escapeHtml(t('save'))}</button>
+                <button class="btn quiet sm" onclick="cancelProjectEdit()">${escapeHtml(t('cancel'))}</button>
               </div>
             </div>
           </div>`
@@ -3191,8 +3814,8 @@
               ${p.brief ? `<p class="muted">${escapeHtml(p.brief)}</p>` : ''}
             </div>
             <div class="project-head-actions">
-              <button class="btn quiet" onclick="startProjectEdit()">Изменить</button>
-              <button class="btn quiet danger" onclick="uiDeleteProject()">Удалить проект</button>
+              <button class="btn quiet" onclick="startProjectEdit()">${escapeHtml(t('edit_btn'))}</button>
+              <button class="btn quiet danger" onclick="uiDeleteProject()">${escapeHtml(t('delete_project'))}</button>
             </div>
           </div>`;
 
@@ -3201,39 +3824,39 @@
         ${phases.length ? progressHtml(phases) : ''}
         <div class="project-cols">
           <section class="panel">
-            <h3>Этапы</h3>
+            <h3>${escapeHtml(t('phases_title'))}</h3>
             ${phasesHtml}
             <div class="form-line">
-              <input class="grow" id="proj-add-phase" type="text" aria-label="Новый этап" placeholder="Новый этап" onkeydown="if(event.key==='Enter') uiAddPhase()" />
-              <button class="btn" onclick="uiAddPhase()">Добавить этап</button>
+              <input class="grow" id="proj-add-phase" type="text" aria-label="${escapeHtml(t('new_phase_ph'))}" placeholder="${escapeHtml(t('new_phase_ph'))}" onkeydown="if(event.key==='Enter') uiAddPhase()" />
+              <button class="btn" onclick="uiAddPhase()">${escapeHtml(t('add_phase'))}</button>
             </div>
           </section>
           <section class="panel">
             <div class="section-head" style="flex-wrap:wrap;">
-              <h3 style="margin:0;">Детали</h3>
+              <h3 style="margin:0;">${escapeHtml(t('parts_title'))}</h3>
               <div class="row" style="flex-wrap:wrap; gap:6px;">
-                <button class="btn sm" onclick="uiExportBom()">Экспорт BOM (.xlsx)</button>
-                ${hasMissingWithoutPrice ? `<button class="btn sm" id="estimateKaspiBtn" onclick="uiEstimateProjectCost()">Оценить на Kaspi</button>` : ''}
-                ${canConsume ? `<button class="btn sm" onclick="uiConsumeProjectParts()">Списать из инвентаря</button>` : ''}
+                <button class="btn sm" onclick="uiExportBom()">${escapeHtml(t('export_bom'))}</button>
+                ${hasMissingWithoutPrice ? `<button class="btn sm" id="estimateKaspiBtn" onclick="uiEstimateProjectCost()">${escapeHtml(t('estimate_kaspi'))}</button>` : ''}
+                ${canConsume ? `<button class="btn sm" onclick="uiConsumeProjectParts()">${escapeHtml(t('consume_inv'))}</button>` : ''}
               </div>
             </div>
             ${budgetHtml}
             ${partsHtml}
             <div class="form-line">
-              <input style="flex:1 1 130px;" id="proj-add-part-name" type="text" aria-label="Название детали" placeholder="Новая деталь" />
-              <input style="width:72px;" id="proj-add-part-qty" type="number" aria-label="Количество" value="1" min="1" />
-              <input style="width:92px;" id="proj-add-part-price" type="number" aria-label="Цена, ₸" placeholder="Цена, ₸" min="0" />
-              <input style="flex:1 1 110px;" id="proj-add-part-notes" type="text" aria-label="Примечание" placeholder="Примечание" />
-              <button class="btn" onclick="uiAddPart()">Добавить деталь</button>
+              <input style="flex:1 1 130px;" id="proj-add-part-name" type="text" aria-label="${escapeHtml(t('part_name_aria'))}" placeholder="${escapeHtml(t('new_part_ph'))}" />
+              <input style="width:72px;" id="proj-add-part-qty" type="number" aria-label="${escapeHtml(t('qty_aria'))}" value="1" min="1" />
+              <input style="width:92px;" id="proj-add-part-price" type="number" aria-label="${escapeHtml(t('price_ph'))}" placeholder="${escapeHtml(t('price_ph'))}" min="0" />
+              <input style="flex:1 1 110px;" id="proj-add-part-notes" type="text" aria-label="${escapeHtml(t('notes_ph'))}" placeholder="${escapeHtml(t('notes_ph'))}" />
+              <button class="btn" onclick="uiAddPart()">${escapeHtml(t('add_part'))}</button>
             </div>
           </section>
         </div>
         <section class="panel" style="margin-top:18px;">
-          <h3>Распиновка</h3>
+          <h3>${escapeHtml(t('pinout_title'))}</h3>
           <div class="pinout-wrap">
             ${(p.pinout || []).length ? `
               <table>
-                <thead><tr><th>Устройство</th><th>Контакт</th><th>Пин МК</th><th>Примечание</th><th><span class="visually-hidden">Удалить</span></th></tr></thead>
+                <thead><tr><th>${escapeHtml(t('pin_col_dev'))}</th><th>${escapeHtml(t('pin_col_pin'))}</th><th>${escapeHtml(t('pin_col_mcu'))}</th><th>${escapeHtml(t('pin_col_notes'))}</th><th><span class="visually-hidden">${escapeHtml(t('delete_btn'))}</span></th></tr></thead>
                 <tbody>
                   ${(p.pinout || []).map((row, idx) => `
                     <tr>
@@ -3241,17 +3864,17 @@
                       <td>${escapeHtml(row.pin || '')}</td>
                       <td><strong>${escapeHtml(row.mcu_pin || '')}</strong></td>
                       <td class="muted">${escapeHtml(row.notes || '')}</td>
-                      <td><button class="btn quiet danger sm square" title="Удалить строку" aria-label="Удалить строку" onclick="uiDeletePinout(${idx})">×</button></td>
+                      <td><button class="btn quiet danger sm square" title="${escapeHtml(t('pin_del_row'))}" aria-label="${escapeHtml(t('pin_del_row'))}" onclick="uiDeletePinout(${idx})">×</button></td>
                     </tr>`).join('')}
                 </tbody>
-              </table>` : '<p class="muted">Таблица распиновки пуста.</p>'}
+              </table>` : `<p class="muted">${escapeHtml(t('pinout_empty'))}</p>`}
           </div>
           <div class="form-line">
-            <input style="flex:1.4 1 180px;" id="pin-device" type="text" aria-label="Устройство" placeholder="Устройство (напр. HC-SR04)" />
-            <input style="flex:1 1 145px;" id="pin-name" type="text" aria-label="Контакт" placeholder="Контакт (TRIG)" />
-            <input style="flex:1 1 145px;" id="pin-mcu" type="text" aria-label="Пин МК" placeholder="Пин МК (GPIO5)" />
-            <input style="flex:1.4 1 160px;" id="pin-notes" type="text" aria-label="Примечание" placeholder="Примечание" />
-            <button class="btn" onclick="uiAddPinout()">Добавить</button>
+            <input style="flex:1.4 1 180px;" id="pin-device" type="text" aria-label="${escapeHtml(t('pin_col_dev'))}" placeholder="${escapeHtml(t('pin_ph_dev'))}" />
+            <input style="flex:1 1 145px;" id="pin-name" type="text" aria-label="${escapeHtml(t('pin_col_pin'))}" placeholder="${escapeHtml(t('pin_ph_pin'))}" />
+            <input style="flex:1 1 145px;" id="pin-mcu" type="text" aria-label="${escapeHtml(t('pin_col_mcu'))}" placeholder="${escapeHtml(t('pin_ph_mcu'))}" />
+            <input style="flex:1.4 1 160px;" id="pin-notes" type="text" aria-label="${escapeHtml(t('pin_col_notes'))}" placeholder="${escapeHtml(t('pin_col_notes'))}" />
+            <button class="btn" onclick="uiAddPinout()">${escapeHtml(t('add'))}</button>
           </div>
         </section>
         <div class="project-models" id="project-models"></div>
@@ -3267,7 +3890,7 @@
 
     async function uiCreateProject() {
       const name = document.getElementById('proj-new-name').value.trim();
-      if (!name) return showToast('Введи название проекта', 'error');
+      if (!name) return showToast(t('toast_proj_name_req'), 'error');
       try {
         const created = await apiRequest('/api/projects', {
           method: 'POST',
@@ -3282,7 +3905,7 @@
         document.getElementById('proj-new-brief').value = '';
         document.getElementById('proj-new-phases').value = '';
         document.getElementById('proj-new-parts').value = '';
-        showToast('Проект создан', 'ok');
+        showToast(t('toast_proj_created'), 'ok');
         toggleNewProject(false);
         if (created.project?.slug) selectedProjectSlug = created.project.slug; // новый проект сразу текущий
         await loadProjects();
@@ -3294,11 +3917,11 @@
     async function uiDeleteProject() {
       if (!selectedProjectSlug) return;
       const proj = projectsCache.find((p) => p.slug === selectedProjectSlug);
-      if (!confirm(`Удалить проект «${proj?.name || selectedProjectSlug}» вместе с его 3D-моделями и подборками? Вернуть их не получится.`)) return;
+      if (!confirm(t('confirm_del_proj', { name: proj?.name || selectedProjectSlug }))) return;
       try {
         await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}`, { method: 'DELETE' });
         selectedProjectSlug = null;
-        showToast('Проект удалён', 'ok');
+        showToast(t('toast_proj_deleted'), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3332,7 +3955,7 @@
           method: 'POST',
           body: JSON.stringify({ phase_number: 0, new_phase_title: title }),
         });
-        showToast('Этап добавлен', 'ok');
+        showToast(t('toast_phase_added'), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3342,7 +3965,7 @@
     async function uiAddPart() {
       if (!selectedProjectSlug) return;
       const part_name = document.getElementById('proj-add-part-name').value.trim();
-      if (!part_name) return showToast('Укажи название детали', 'error');
+      if (!part_name) return showToast(t('toast_part_name_req'), 'error');
       const priceRaw = document.getElementById('proj-add-part-price').value.trim();
       const body = {
         action: 'add',
@@ -3356,7 +3979,7 @@
           method: 'POST',
           body: JSON.stringify(body),
         });
-        showToast('Деталь добавлена в проект', 'ok');
+        showToast(t('toast_part_added'), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3378,14 +4001,14 @@
       if (!selectedProjectSlug) return;
       const name = document.getElementById('proj-edit-name').value.trim();
       const brief = document.getElementById('proj-edit-brief').value.trim();
-      if (!name) return showToast('Название проекта не может быть пустым', 'error');
+      if (!name) return showToast(t('toast_proj_name_empty'), 'error');
       try {
         await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}`, {
           method: 'PATCH',
           body: JSON.stringify({ name, brief }),
         });
         editingProjectInfo = false;
-        showToast('Проект обновлён', 'ok');
+        showToast(t('toast_proj_updated'), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3406,14 +4029,14 @@
     async function savePhaseEdit(phaseNumber) {
       if (!selectedProjectSlug) return;
       const title = document.getElementById(`proj-edit-phase-${phaseNumber - 1}`).value.trim();
-      if (!title) return showToast('Название этапа не может быть пустым', 'error');
+      if (!title) return showToast(t('toast_phase_name_empty'), 'error');
       try {
         await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/phase`, {
           method: 'POST',
           body: JSON.stringify({ phase_number: phaseNumber, new_phase_title: title }),
         });
         editingPhaseIdx = null;
-        showToast('Этап обновлён', 'ok');
+        showToast(t('toast_phase_updated'), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3423,14 +4046,14 @@
     async function deleteProjectPhase(idx) {
       const proj = projectsCache.find((p) => p.slug === selectedProjectSlug);
       const ph = proj?.phases?.[idx];
-      if (!proj || !ph || !confirm(`Удалить этап «${ph.title}»?`)) return;
+      if (!proj || !ph || !confirm(t('confirm_del_phase', { title: ph.title }))) return;
       try {
         await apiRequest(`/api/projects/${encodeURIComponent(proj.slug)}/phase`, {
           method: 'POST',
           body: JSON.stringify({ phase_number: idx + 1, delete: true }),
         });
         editingPhaseIdx = null;
-        showToast('Этап удалён', 'ok');
+        showToast(t('toast_phase_deleted'), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3456,7 +4079,7 @@
       const quantity = Number(document.getElementById(`proj-edit-part-qty-${idx}`).value || 1);
       const priceRaw = document.getElementById(`proj-edit-part-price-${idx}`).value.trim();
       const notes = document.getElementById(`proj-edit-part-notes-${idx}`).value.trim();
-      if (!new_name) return showToast('Укажи название детали', 'error');
+      if (!new_name) return showToast(t('toast_part_name_req'), 'error');
       try {
         await apiRequest(`/api/projects/${encodeURIComponent(proj.slug)}/part`, {
           method: 'POST',
@@ -3471,7 +4094,7 @@
           }),
         });
         editingPartIdx = null;
-        showToast('Деталь обновлена', 'ok');
+        showToast(t('toast_part_updated'), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3490,7 +4113,7 @@
           body: JSON.stringify({ action: 'add', item_name: pt.name, quantity: missing, notes: pt.notes || '' }),
         });
         pulseStar();
-        showToast(`Добавил в инвентарь: ${pt.name}, ${missing} шт.`, 'ok');
+        showToast(t('toast_added_inv', { name: pt.name, n: missing }), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3499,10 +4122,10 @@
 
     async function uiConsumeProjectParts() {
       const proj = projectsCache.find((p) => p.slug === selectedProjectSlug);
-      if (!proj || !confirm(`Списать из инвентаря детали, нужные для проекта «${proj.name || proj.slug}»?`)) return;
+      if (!proj || !confirm(t('confirm_consume', { name: proj.name || proj.slug }))) return;
       try {
         const res = await apiRequest(`/api/projects/${encodeURIComponent(proj.slug)}/consume`, { method: 'POST' });
-        showToast(res.message || 'Готово', 'ok');
+        showToast(res.message || t('toast_done'), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3517,7 +4140,7 @@
       document.body.appendChild(a);
       a.click();
       a.remove();
-      showToast('Скачиваю BOM (.xlsx)', 'ok');
+      showToast(t('toast_bom_dl'), 'ok');
     }
 
     async function uiEstimateProjectCost() {
@@ -3525,17 +4148,17 @@
       const btn = document.getElementById('estimateKaspiBtn');
       if (btn) {
         btn.disabled = true;
-        btn.textContent = 'Ищу на Kaspi…';
+        btn.textContent = t('estimating_kaspi');
       }
       try {
         const res = await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/estimate-prices`, { method: 'POST' });
-        showToast(res.updated?.length ? `Обновлено цен: ${res.updated.length}` : 'Новых цен не найдено', 'ok');
+        showToast(res.updated?.length ? t('toast_kaspi_upd', { n: res.updated.length }) : t('toast_kaspi_none'), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
         if (btn) {
           btn.disabled = false;
-          btn.textContent = 'Оценить на Kaspi';
+          btn.textContent = t('estimate_kaspi');
         }
       }
     }
@@ -3546,13 +4169,13 @@
       const pin = document.getElementById('pin-name').value.trim();
       const mcu_pin = document.getElementById('pin-mcu').value.trim();
       const notes = document.getElementById('pin-notes').value.trim();
-      if (!device || !mcu_pin) return showToast('Укажи устройство и пин МК', 'error');
+      if (!device || !mcu_pin) return showToast(t('toast_pin_req'), 'error');
       try {
         await apiRequest(`/api/projects/${encodeURIComponent(selectedProjectSlug)}/pinout`, {
           method: 'POST',
           body: JSON.stringify({ action: 'add', device, pin, mcu_pin, notes }),
         });
-        showToast('Строка распиновки добавлена', 'ok');
+        showToast(t('toast_pin_added'), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3581,7 +4204,7 @@
           method: 'POST',
           body: JSON.stringify({ action: 'remove', part_name: pt.name, quantity: 1 }),
         });
-        showToast('Деталь удалена из проекта', 'ok');
+        showToast(t('toast_part_removed'), 'ok');
         await loadProjects();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3613,10 +4236,8 @@
         );
 
       if (!rows.length) {
-        const hint = inventoryCache.length
-          ? 'Ничего не нашлось. Попробуй другое слово.'
-          : 'Инвентарь пуст. Добавь первую деталь выше или скажи Nova, что у тебя есть.';
-        tbody.innerHTML = `<tr><td colspan="5" class="empty" style="text-align:center;">${hint}</td></tr>`;
+        const hint = inventoryCache.length ? t('inv_no_match') : t('inv_empty');
+        tbody.innerHTML = `<tr><td colspan="5" class="empty" style="text-align:center;">${escapeHtml(hint)}</td></tr>`;
         return;
       }
 
@@ -3624,28 +4245,28 @@
         const tr = document.createElement('tr');
         if (editingInvIdx === idx) {
           tr.innerHTML = `
-            <td><input id="inv-edit-name-${idx}" type="text" value="${escapeHtml(it.name || '')}" aria-label="Название" style="width:100%;" /></td>
-            <td><input id="inv-edit-qty-${idx}" type="number" min="0" value="${Number(it.quantity || 0)}" aria-label="Количество" style="width:76px;" /></td>
-            <td><input id="inv-edit-loc-${idx}" type="text" value="${escapeHtml(it.location || '')}" aria-label="Где лежит" style="width:100%;" /></td>
-            <td><input id="inv-edit-notes-${idx}" type="text" value="${escapeHtml(it.notes || '')}" aria-label="Заметка" style="width:100%;" /></td>
+            <td><input id="inv-edit-name-${idx}" type="text" value="${escapeHtml(it.name || '')}" aria-label="${escapeHtml(t('label_name'))}" style="width:100%;" /></td>
+            <td><input id="inv-edit-qty-${idx}" type="number" min="0" value="${Number(it.quantity || 0)}" aria-label="${escapeHtml(t('col_qty'))}" style="width:76px;" /></td>
+            <td><input id="inv-edit-loc-${idx}" type="text" value="${escapeHtml(it.location || '')}" aria-label="${escapeHtml(t('label_location'))}" style="width:100%;" /></td>
+            <td><input id="inv-edit-notes-${idx}" type="text" value="${escapeHtml(it.notes || '')}" aria-label="${escapeHtml(t('label_note'))}" style="width:100%;" /></td>
             <td><span class="row-actions">
-              <button class="btn primary sm" onclick="saveInventoryEdit(${idx})">Сохранить</button>
-              <button class="btn quiet sm" onclick="cancelInventoryEdit()">Отмена</button>
+              <button class="btn primary sm" onclick="saveInventoryEdit(${idx})">${escapeHtml(t('save'))}</button>
+              <button class="btn quiet sm" onclick="cancelInventoryEdit()">${escapeHtml(t('cancel'))}</button>
             </span></td>
           `;
         } else {
           tr.innerHTML = `
             <td><strong>${escapeHtml(it.name || '')}</strong></td>
             <td><span class="qty">
-              <button class="btn sm square" title="Убрать одну" aria-label="Убрать одну" onclick="stepInventory(${idx}, -1)">−</button>
+              <button class="btn sm square" title="${escapeHtml(t('inv_dec'))}" aria-label="${escapeHtml(t('inv_dec'))}" onclick="stepInventory(${idx}, -1)">−</button>
               <output>${Number(it.quantity || 0)}</output>
-              <button class="btn sm square" title="Добавить одну" aria-label="Добавить одну" onclick="stepInventory(${idx}, 1)">+</button>
+              <button class="btn sm square" title="${escapeHtml(t('inv_inc'))}" aria-label="${escapeHtml(t('inv_inc'))}" onclick="stepInventory(${idx}, 1)">+</button>
             </span></td>
             <td>${escapeHtml(it.location || '')}</td>
             <td class="muted">${escapeHtml(it.notes || '')}</td>
             <td><span class="row-actions">
-              <button class="btn quiet sm" onclick="startInventoryEdit(${idx})">Править</button>
-              <button class="btn quiet danger sm" onclick="deleteInventory(${idx})">Удалить</button>
+              <button class="btn quiet sm" onclick="startInventoryEdit(${idx})">${escapeHtml(t('edit_short'))}</button>
+              <button class="btn quiet danger sm" onclick="deleteInventory(${idx})">${escapeHtml(t('delete_btn'))}</button>
             </span></td>
           `;
         }
@@ -3671,15 +4292,15 @@
       const quantity = Number(document.getElementById(`inv-edit-qty-${idx}`).value || 0);
       const location = document.getElementById(`inv-edit-loc-${idx}`).value.trim();
       const notes = document.getElementById(`inv-edit-notes-${idx}`).value.trim();
-      if (!new_name) return showToast('Укажи название детали', 'error');
-      if (quantity === 0 && !confirm(`Количество 0 — убрать «${it.name}» из инвентаря?`)) return;
+      if (!new_name) return showToast(t('toast_part_name_req'), 'error');
+      if (quantity === 0 && !confirm(t('confirm_inv_zero', { name: it.name }))) return;
       try {
         await apiRequest('/api/inventory', {
           method: 'POST',
           body: JSON.stringify({ action: 'edit', item_name: it.name, new_name, quantity, location, notes }),
         });
         editingInvIdx = null;
-        showToast('Сохранено в инвентаре', 'ok');
+        showToast(t('toast_inv_saved'), 'ok');
         await loadInventory();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3688,7 +4309,7 @@
 
     async function uiAddInventory() {
       const name = document.getElementById('inv-new-name').value.trim();
-      if (!name) return showToast('Укажи название детали', 'error');
+      if (!name) return showToast(t('toast_part_name_req'), 'error');
       try {
         await apiRequest('/api/inventory', {
           method: 'POST',
@@ -3702,7 +4323,7 @@
         });
         document.getElementById('inv-new-name').value = '';
         document.getElementById('inv-new-notes').value = '';
-        showToast('Сохранено в инвентаре', 'ok');
+        showToast(t('toast_inv_saved'), 'ok');
         await loadInventory();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3713,7 +4334,7 @@
       const it = inventoryCache[idx];
       if (!it) return;
       const nextQty = Math.max(0, Number(it.quantity || 0) + delta);
-      if (nextQty === 0 && !confirm(`Это последняя штука. Убрать «${it.name}» из инвентаря?`)) return;
+      if (nextQty === 0 && !confirm(t('confirm_inv_last', { name: it.name }))) return;
       try {
         await apiRequest('/api/inventory', {
           method: 'POST',
@@ -3733,13 +4354,13 @@
 
     async function deleteInventory(idx) {
       const it = inventoryCache[idx];
-      if (!it || !confirm(`Убрать «${it.name}» из инвентаря полностью?`)) return;
+      if (!it || !confirm(t('confirm_inv_del', { name: it.name }))) return;
       try {
         await apiRequest('/api/inventory', {
           method: 'POST',
           body: JSON.stringify({ action: 'remove', item_name: it.name, quantity: 0 }),
         });
-        showToast('Удалено из инвентаря', 'ok');
+        showToast(t('toast_inv_deleted'), 'ok');
         await loadInventory();
       } catch (e) {
         showToast(e.message, 'error');
@@ -3755,7 +4376,7 @@
       } catch (_) {}
       for (const id of ['cad-project', 'analog-project']) {
         const sel = document.getElementById(id);
-        sel.innerHTML = '<option value="_general">Общая папка</option>' + projectsCache
+        sel.innerHTML = `<option value="_general">${escapeHtml(t('general_folder'))}</option>` + projectsCache
           .map((p) => `<option value="${escapeHtml(p.slug)}">${escapeHtml(p.name || p.slug)}</option>`)
           .join('');
         if (projectsCache.some((p) => p.slug === selectedProjectSlug)) sel.value = selectedProjectSlug;
@@ -3785,7 +4406,7 @@
       const listEl = document.getElementById('models-list');
       listEl.innerHTML = '';
       if (!modelsCache.length) {
-        listEl.innerHTML = '<p class="muted">Моделей пока нет. Задай размеры выше и нажми «Сохранить в проект».</p>';
+        listEl.innerHTML = `<p class="muted">${escapeHtml(t('models_empty'))}</p>`;
         return;
       }
       modelsCache.forEach((m, idx) => {
@@ -3806,15 +4427,15 @@
 
         const bambuBtn = document.createElement('button');
         bambuBtn.className = 'btn sm';
-        bambuBtn.textContent = 'Bambu';
-        bambuBtn.title = 'Открыть в Bambu Studio';
+        bambuBtn.textContent = t('bambu_short');
+        bambuBtn.title = t('open_bambu_title');
         bambuBtn.onclick = () => openModelInBambu(m.project_slug, m.filename);
 
         const delBtn = document.createElement('button');
         delBtn.className = 'btn quiet danger sm square';
         delBtn.textContent = '×';
-        delBtn.title = 'Удалить модель';
-        delBtn.setAttribute('aria-label', `Удалить ${m.filename}`);
+        delBtn.title = t('delete_model');
+        delBtn.setAttribute('aria-label', `${t('delete_btn')} ${m.filename}`);
         delBtn.onclick = () => deleteModel(m.project_slug, m.filename);
 
         row.append(info, bambuBtn, delBtn);
@@ -3846,8 +4467,8 @@
         return; // простые формы работают и без списка
       }
       const group = document.createElement('optgroup');
-      group.label = 'Готовые детали';
-      for (const p of partsCatalog) group.append(new Option(p.title, `part:${p.key}`));
+      group.label = t('ready_parts_group');
+      for (const p of partsCatalog) group.append(new Option(partTitle(p), `part:${p.key}`));
       document.getElementById('cad-shape').append(group);
     }
 
@@ -3860,6 +4481,12 @@
       none: 'Нет', esp32: 'ESP32 DevKit', nano: 'Arduino Nano', uno: 'Arduino Uno', rpi4: 'Raspberry Pi 4',
       'type-c': 'USB-C', micro: 'Micro-USB', 'usb-b': 'USB-B',
     };
+
+    function optionLabel(val) {
+      if (val === 'none' || val === 'нет') return t('no');
+      if (val === 'да') return t('yes');
+      return OPTION_NAMES[val] || val;
+    }
 
     function renderPartFields(part) {
       const box = document.getElementById('cad-part-fields');
@@ -3877,18 +4504,18 @@
         field.className = 'field';
         const label = document.createElement('label');
         label.htmlFor = `cad-p-${p.key}`;
-        label.textContent = p.label;
+        label.textContent = partParamLabel(p);
         let input;
         if (p.options.length || typeof p.default === 'boolean') {
           input = document.createElement('select');
-          const options = p.options.length ? p.options.map((o) => [OPTION_NAMES[o] || o, o]) : [['Да', 'да'], ['Нет', 'нет']];
+          const options = p.options.length ? p.options.map((o) => [optionLabel(o), o]) : [[t('yes'), 'да'], [t('no'), 'нет']];
           for (const [text, value] of options) input.append(new Option(text, value));
           input.value = typeof p.default === 'boolean' ? (p.default ? 'да' : 'нет') : p.default;
         } else {
           input = document.createElement('input');
           input.type = 'number';
           Object.assign(input, { min: p.min, max: p.max, step: 'any' });
-          if (p.required && !p.default) input.placeholder = 'Укажи';
+          if (p.required && !p.default) input.placeholder = t('specify_ph');
           else input.value = p.default;
         }
         input.id = `cad-p-${p.key}`;
@@ -3927,18 +4554,18 @@
 
     function spoolCostNote(grams) {
       const spool = getSpoolPrice();
-      if (spool <= 0) return `Пластика уйдёт до ${Math.max(1, grams)} г.`;
+      if (spool <= 0) return t('spool_note_only', { g: Math.max(1, grams) });
       const cost = Math.round((Math.max(1, grams) / 1000) * spool);
-      return `Пластика уйдёт до ${Math.max(1, grams)} г (~${cost.toLocaleString('ru-RU')} ₸).`;
+      return t('spool_note_cost', { g: Math.max(1, grams), c: cost.toLocaleString(numLocale()) });
     }
 
     async function uploadModelFile(file, targetSlug = null) {
       if (!file) return;
       if (!/\.(stl|obj|3mf)$/i.test(file.name)) {
-        return showToast('Можно загружать только .stl, .obj и .3mf', 'error');
+        return showToast(t('toast_model_ext'), 'error');
       }
       if (file.size > 25 * 1024 * 1024) {
-        return showToast('Файл больше 25 МБ', 'error');
+        return showToast(t('toast_model_size'), 'error');
       }
       const project_slug = targetSlug || document.getElementById('cad-project').value || '_general';
       try {
@@ -3952,7 +4579,7 @@
           res = await send(false);
         } catch (e) {
           if (e.status !== 409) throw e;
-          if (!confirm(`${e.message} Заменить её?`)) return;
+          if (!confirm(t('confirm_replace', { msg: e.message }))) return;
           res = await send(true);
         }
         await loadModels();
@@ -3964,24 +4591,24 @@
           const idx = findModelIndex(res);
           if (idx >= 0) selectModel(idx);
         }
-        showToast(`Загружено: ${res.filename}`, 'ok');
+        showToast(t('toast_uploaded', { name: res.filename }), 'ok');
       } catch (e) {
         showToast(e.message, 'error');
       }
     }
 
     async function deleteModel(project_slug, filename) {
-      if (!confirm(`Удалить 3D-модель «${filename}»?`)) return;
+      if (!confirm(t('confirm_del_model', { name: filename }))) return;
       try {
         await apiRequest(`/api/models/file?project_slug=${encodeURIComponent(project_slug)}&filename=${encodeURIComponent(filename)}`, {
           method: 'DELETE',
         });
         if (activeModel && activeModel.project_slug === project_slug && activeModel.filename === filename) {
           activeModel = null;
-          document.getElementById('viewer-status').textContent = 'Модель не выбрана';
+          document.getElementById('viewer-status').textContent = t('model_none');
           document.getElementById('btn-open-bambu-current').disabled = true;
         }
-        showToast('Модель удалена', 'ok');
+        showToast(t('toast_model_deleted'), 'ok');
         await loadModels();
       } catch (e) {
         showToast(e.message, 'error');
@@ -4013,7 +4640,7 @@
       if (part) {
         isParametricPreview = true;
         activeModel = null;
-        document.getElementById('viewer-status').textContent = `${params.name}.stl, ещё не сохранена`;
+        document.getElementById('viewer-status').textContent = t('model_unsaved', { name: params.name });
         document.getElementById('btn-open-bambu-current').disabled = true;
         hideInspectBox();
         partPreviewTimer = setTimeout(() => previewPart(part), 250);
@@ -4023,12 +4650,12 @@
       showCadNotes([]);
       hideInspectBox();
       const round = ['cylinder', 'tube'].includes(params.shape);
-      document.getElementById('cad-w-label').textContent = round ? 'Диаметр, мм' : 'Ширина, мм';
+      document.getElementById('cad-w-label').textContent = t(round ? 'label_diam_mm' : 'label_width_mm');
       document.getElementById('cad-d').disabled = round;
       document.getElementById('cad-wall').disabled = ['box', 'cylinder'].includes(params.shape);
       isParametricPreview = true;
       activeModel = null;
-      document.getElementById('viewer-status').textContent = `${params.name}.stl, ещё не сохранена`;
+      document.getElementById('viewer-status').textContent = t('model_unsaved', { name: params.name });
       document.getElementById('btn-open-bambu-current').disabled = true;
       window.nova3D?.updateParametricPreview(params, forceFit);
       renderModelsList();
@@ -4047,7 +4674,7 @@
       if (!box || !m) return;
       if (!/\.(stl|obj|3mf)$/i.test(m.filename || '')) return hideInspectBox();
       box.hidden = false;
-      box.innerHTML = '<div class="small muted">Проверяю модель…</div>';
+      box.innerHTML = `<div class="small muted">${escapeHtml(t('checking_model'))}</div>`;
       try {
         const info = await apiRequest(`/api/models/inspect?project_slug=${encodeURIComponent(m.project_slug)}&filename=${encodeURIComponent(m.filename)}`);
         if (activeModel !== m) return;
@@ -4057,18 +4684,21 @@
         const warnHtml = (info.warnings || []).length
           ? `<ul>${info.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul>`
           : '';
+        const mmUnit = currentLang === 'en' ? 'mm' : 'мм';
+        const cm3Unit = currentLang === 'en' ? 'cm³' : 'см³';
+        const gUnit = currentLang === 'en' ? 'g' : 'г';
         box.innerHTML = `
           <div class="row" style="justify-content:space-between;">
-            <strong>Проверка печати</strong>
-            <span class="badge ${ok ? 'ok' : 'miss'}">${ok ? 'Готова' : 'Замечания'}</span>
+            <strong>${escapeHtml(t('inspect_title'))}</strong>
+            <span class="badge ${ok ? 'ok' : 'miss'}">${escapeHtml(t(ok ? 'inspect_ok' : 'inspect_warn'))}</span>
           </div>
           <div class="cad-inspect-grid">
-            <span>Размер: <strong>${(info.size || [0, 0, 0]).join('×')} мм</strong></span>
-            <span>Сетка: <strong>${info.watertight ? 'замкнута' : 'есть дыры'}</strong></span>
-            <span>Треугольников: <strong>${Number(info.triangles || 0).toLocaleString('ru-RU')}</strong></span>
-            <span>Объём: <strong>${Number(info.volume_cm3 || 0)} см³</strong></span>
-            <span>Вес (100%): <strong>${Number(info.grams_solid || 0)} г</strong></span>
-            <span>${estCost > 0 ? `Пластик: <strong>~${estCost.toLocaleString('ru-RU')} ₸</strong>` : `Стол: <strong>${info.fits_bed ? 'влезает' : 'не влезает'}</strong>`}</span>
+            <span>${escapeHtml(t('inspect_size'))} <strong>${(info.size || [0, 0, 0]).join('×')} ${mmUnit}</strong></span>
+            <span>${escapeHtml(t('inspect_mesh'))} <strong>${escapeHtml(t(info.watertight ? 'mesh_wt' : 'mesh_open'))}</strong></span>
+            <span>${escapeHtml(t('inspect_tris'))} <strong>${Number(info.triangles || 0).toLocaleString(numLocale())}</strong></span>
+            <span>${escapeHtml(t('inspect_vol'))} <strong>${Number(info.volume_cm3 || 0)} ${cm3Unit}</strong></span>
+            <span>${escapeHtml(t('inspect_weight'))} <strong>${Number(info.grams_solid || 0)} ${gUnit}</strong></span>
+            <span>${estCost > 0 ? `${escapeHtml(t('inspect_filament'))} <strong>~${estCost.toLocaleString(numLocale())} ₸</strong>` : `${escapeHtml(t('inspect_bed'))} <strong>${escapeHtml(t(info.fits_bed ? 'bed_fits' : 'bed_no'))}</strong>`}</span>
           </div>
           ${warnHtml}
         `;
@@ -4088,7 +4718,7 @@
       if (window.nova3D) {
         window.nova3D.loadModelUrl(m.url + (m.url.includes('?') ? '&' : '?') + 't=' + Date.now(), m.filename);
       } else {
-        showToast('Просмотр 3D ещё загружается', 'error');
+        showToast(t('toast_3d_loading'), 'error');
       }
       renderModelsList();
       inspectSelectedModel(m);
@@ -4127,12 +4757,12 @@
         document.body.appendChild(a);
         a.click();
         a.remove();
-        showToast('Скачиваю 3D-модель: ' + activeModel.filename, 'ok');
+        showToast(t('toast_dl_model', { name: activeModel.filename }), 'ok');
         return;
       }
       const filename = `${getCadFormParams().name}.stl`;
-      if (window.nova3D?.exportCurrentSTL(filename)) showToast('Скачиваю 3D-модель: ' + filename, 'ok');
-      else showToast('Сначала выбери или задай параметры модели', 'error');
+      if (window.nova3D?.exportCurrentSTL(filename)) showToast(t('toast_dl_model', { name: filename }), 'ok');
+      else showToast(t('toast_pick_model'), 'error');
     }
 
     async function saveCurrentModel() {
@@ -4148,12 +4778,12 @@
           res = await send(false);
         } catch (e) {
           if (e.status !== 409) throw e;
-          if (!confirm(`${e.message} Заменить её?`)) return;
+          if (!confirm(t('confirm_replace', { msg: e.message }))) return;
           res = await send(true);
         }
         await loadModels();
         selectModel(findModelIndex(res));
-        showToast(`Сохранено: ${res.filename}, ${projectName(res.project_slug)}`, 'ok');
+        showToast(t('toast_saved_model', { name: res.filename, proj: projectName(res.project_slug) }), 'ok');
       } catch (e) {
         showToast(e.message, 'error');
       }
@@ -4165,7 +4795,7 @@
           method: 'POST',
           body: JSON.stringify({ project_slug, filename }),
         });
-        showToast(res.message || 'Открыто в Bambu Studio', 'ok');
+        showToast(res.message || t('toast_opened_bambu', { name: filename }), 'ok');
       } catch (e) {
         showToast(e.message, 'error');
       }
@@ -4183,7 +4813,7 @@
           method: 'POST',
           body: JSON.stringify({ project_slug: slug }),
         });
-        showToast('Открыта папка моделей', 'ok');
+        showToast(t('toast_opened_folder'), 'ok');
       } catch (e) {
         showToast(e.message, 'error');
       }
@@ -4202,7 +4832,7 @@
       const part = document.getElementById('analog-part').value.trim();
       const specs = document.getElementById('analog-specs').value.trim();
       const box = document.getElementById('analog-links');
-      if (!part) return showToast('Введи название детали', 'error');
+      if (!part) return showToast(t('toast_enter_part_short'), 'error');
 
       const q = encodeURIComponent((part + ' ' + specs).trim());
       const qGoogle = encodeURIComponent((part + ' ' + specs + ' купить').trim());
@@ -4215,7 +4845,7 @@
         { name: 'Google', url: `https://www.google.com/search?q=${qGoogle}` },
       ];
 
-      box.innerHTML = '<span class="muted">Искать в магазине:</span>';
+      box.innerHTML = `<span class="muted">${escapeHtml(t('search_in_store'))}</span>`;
       stores.forEach((s) => {
         const a = document.createElement('a');
         a.className = 'btn sm';
@@ -4242,7 +4872,7 @@
         <div>${escapeHtml(item.title)}</div>
         <div class="offer-meta small muted">
           ${item.delivery_text ? `<div>${escapeHtml(item.delivery_text)}</div>` : ''}
-          <div>${escapeHtml(item.store)}${item.rating ? `, оценка ${escapeHtml(item.rating)}` : ''}</div>
+          <div>${escapeHtml(item.store)}${item.rating ? `, ${escapeHtml(t('rating_lbl'))} ${escapeHtml(item.rating)}` : ''}</div>
         </div>
       `;
       const slug = document.getElementById('analog-project')?.value || '_general';
@@ -4251,7 +4881,7 @@
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'btn sm offer-budget';
-        b.textContent = 'В бюджет проекта';
+        b.textContent = t('add_to_budget');
         b.onclick = (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -4264,7 +4894,7 @@
 
     async function saveOfferPriceToProject(slug, price) {
       const query = document.getElementById('analog-part')?.value.trim() || lastAnalogsData?.query || '';
-      if (!query) return showToast('Не указана деталь', 'error');
+      if (!query) return showToast(t('toast_enter_part_short'), 'error');
       const proj = projectsCache.find((p) => p.slug === slug);
       const match = proj?.parts?.find((p) => {
         const pn = (p.name || '').toLowerCase();
@@ -4278,7 +4908,7 @@
           method: 'POST',
           body: JSON.stringify({ action: 'update', part_name, quantity, price }),
         });
-        showToast(`Цену ${Math.round(price).toLocaleString('ru-RU')} ₸ сохранил в «${part_name}»`, 'ok');
+        showToast(t('toast_price_saved', { p: Math.round(price).toLocaleString(numLocale()), name: part_name }), 'ok');
         await loadMindMapData();
       } catch (e) {
         showToast(e.message, 'error');
@@ -4297,14 +4927,14 @@
       const fast = data.fastest_delivery || null;
 
       if (sortMode === 'delivery') {
-        if (fast) resBox.appendChild(renderOfferCard(fast, 'Быстрее всех', 'fast'));
+        if (fast) resBox.appendChild(renderOfferCard(fast, t('fastest_tag'), 'fast'));
         if (best && (!fast || best.url !== fast.url)) {
-          resBox.appendChild(renderOfferCard(best, 'Дешевле всех', 'best'));
+          resBox.appendChild(renderOfferCard(best, t('cheapest_tag'), 'best'));
         }
       } else {
-        if (best) resBox.appendChild(renderOfferCard(best, 'Дешевле всех', 'best'));
+        if (best) resBox.appendChild(renderOfferCard(best, t('cheapest_tag'), 'best'));
         if (fast && (!best || fast.url !== best.url)) {
-          resBox.appendChild(renderOfferCard(fast, 'Быстрее всех', 'fast'));
+          resBox.appendChild(renderOfferCard(fast, t('fastest_tag'), 'fast'));
         }
       }
 
@@ -4325,7 +4955,7 @@
       rest.slice(0, 6).forEach((it) => resBox.appendChild(renderOfferCard(it)));
 
       if (!(data.items || []).length) {
-        resBox.innerHTML = '<p class="empty wide">Nova не нашла предложений. Измени запрос или открой магазины кнопками выше.</p>';
+        resBox.innerHTML = `<p class="empty wide">${escapeHtml(t('offers_none'))}</p>`;
       }
 
       (data.warnings || []).forEach((w) => {
@@ -4360,7 +4990,7 @@
       const slug = document.getElementById('analog-project').value || '_general';
       try {
         const { entries } = await apiRequest('/api/analogs?project_slug=' + encodeURIComponent(slug));
-        list.textContent = entries.length ? '' : 'Для этого проекта подборок пока нет.';
+        list.textContent = entries.length ? '' : t('saved_picks_empty');
         entries.forEach((entry) => {
           const box = document.createElement('div');
           const head = document.createElement('strong');
@@ -4382,17 +5012,18 @@
       const resBox = document.getElementById('analog-results');
       const linksBox = document.getElementById('analog-links');
 
-      if (!part) return showToast('Введи название детали', 'error');
+      if (!part) return showToast(t('toast_enter_part_short'), 'error');
 
       const startedAt = Date.now();
       btn.disabled = true;
-      btn.textContent = 'Ищу на Kaspi…';
-      resBox.innerHTML = '<p class="empty wide">Смотрю предложения на Kaspi. Обычно это занимает 5–15 секунд.</p>';
+      btn.textContent = t('searching_kaspi');
+      resBox.innerHTML = `<p class="empty wide">${escapeHtml(t('searching_kaspi_long'))}</p>`;
       findAnalogs();
 
+      const secUnit = currentLang === 'en' ? 's' : 'с';
       const timer = setInterval(() => {
         const sec = Math.round((Date.now() - startedAt) / 1000);
-        btn.textContent = `Ищу на Kaspi… ${sec} с`;
+        btn.textContent = `${t('searching_kaspi')} ${sec} ${secUnit}`;
       }, 1000);
 
       try {
@@ -4407,7 +5038,7 @@
         renderMindMapAnalogs();
 
         if (Array.isArray(data.store_links) && data.store_links.length) {
-          linksBox.innerHTML = '<span class="muted">Искать в магазине:</span>';
+          linksBox.innerHTML = `<span class="muted">${escapeHtml(t('search_in_store'))}</span>`;
           data.store_links.forEach((s) => {
             const a = document.createElement('a');
             a.className = 'btn sm';
@@ -4423,7 +5054,7 @@
       } finally {
         clearInterval(timer);
         btn.disabled = false;
-        btn.textContent = 'Найти на Kaspi';
+        btn.textContent = t('find_on_kaspi');
       }
     }
 
@@ -4447,27 +5078,27 @@
       const body = document.getElementById('drawer-body');
       drawer.classList.add('open');
       drawer.removeAttribute('inert');
-      if (!silent) body.innerHTML = '<p class="muted">Загрузка…</p>';
+      if (!silent) body.innerHTML = `<p class="muted">${escapeHtml(t('loading'))}</p>`;
 
       try {
         if (mode === 'notes') {
-          title.textContent = 'Заметки';
+          title.textContent = t('nav_notes');
           const data = await apiRequest('/api/notes');
           notesCache = data.notes || [];
           renderNotesDrawer();
           renderMindMapNodes();
         } else if (mode === 'reminders') {
-          title.textContent = 'Напоминания';
+          title.textContent = t('nav_reminders');
           const data = await apiRequest('/api/reminders');
           remindersCache = data.reminders || [];
           renderRemindersDrawer();
           renderMindMapNodes();
         } else if (mode === 'status') {
-          title.textContent = 'Компьютер';
+          title.textContent = t('nav_status');
           const data = await apiRequest('/api/status');
           body.innerHTML = `<div class="panel"><pre>${escapeHtml(String(data.status || '').replace('::', ':'))}</pre></div>`;
         } else if (mode === 'profile') {
-          title.textContent = 'Профиль';
+          title.textContent = t('nav_profile');
           const data = await apiRequest('/api/profile');
           profileCache = data.profile || {};
           kaspiCitiesCache = data.kaspi_cities || {};
@@ -4492,20 +5123,20 @@
         <article class="panel">
           <div class="row">
             <strong class="grow clip" title="${escapeHtml(n.filename || '')}">${escapeHtml(n.filename || '')}</strong>
-            <button class="btn quiet sm" onclick="startEditNote(${i})">Править</button>
-            <button class="btn quiet danger sm" onclick="deleteNote(${i})">Удалить</button>
+            <button class="btn quiet sm" onclick="startEditNote(${i})">${escapeHtml(t('edit_short'))}</button>
+            <button class="btn quiet danger sm" onclick="deleteNote(${i})">${escapeHtml(t('delete_btn'))}</button>
           </div>
           <div class="note-text">${escapeHtml(n.content || '')}</div>
-        </article>`).join('') || '<p class="muted">Заметок пока нет.</p>';
+        </article>`).join('') || `<p class="muted">${escapeHtml(t('notes_empty'))}</p>`;
 
       const editing = Boolean(editingNoteName);
       body.innerHTML = `
         <div class="panel stack">
-          <div class="field"><label for="note-name-inp">Название</label><input id="note-name-inp" type="text" ${editing ? 'readonly' : ''} /></div>
-          <div class="field"><label for="note-text-inp">Текст</label><textarea id="note-text-inp" rows="4"></textarea></div>
+          <div class="field"><label for="note-name-inp">${escapeHtml(t('note_name_lbl'))}</label><input id="note-name-inp" type="text" ${editing ? 'readonly' : ''} /></div>
+          <div class="field"><label for="note-text-inp">${escapeHtml(t('note_text_lbl'))}</label><textarea id="note-text-inp" rows="4"></textarea></div>
           <div class="row">
-            <button class="btn primary grow" onclick="saveNote()">${editing ? 'Обновить заметку' : 'Сохранить заметку'}</button>
-            ${editing ? '<button class="btn quiet" onclick="cancelEditNote()">Отмена</button>' : ''}
+            <button class="btn primary grow" onclick="saveNote()">${escapeHtml(t(editing ? 'note_update' : 'note_save'))}</button>
+            ${editing ? `<button class="btn quiet" onclick="cancelEditNote()">${escapeHtml(t('cancel'))}</button>` : ''}
           </div>
         </div>
         ${listHtml}
@@ -4531,7 +5162,7 @@
     async function saveNote() {
       const filename = document.getElementById('note-name-inp').value.trim();
       const content = document.getElementById('note-text-inp').value;
-      if (!filename) return showToast('Укажи имя заметки', 'error');
+      if (!filename) return showToast(t('toast_note_name'), 'error');
       const isEditing = editingNoteName === filename;
       try {
         const send = (overwrite) => apiRequest('/api/notes', {
@@ -4545,12 +5176,12 @@
             await send(false);
           } catch (e) {
             if (e.status !== 409) throw e;
-            if (!confirm(`${e.message} Заменить её текст?`)) return;
+            if (!confirm(t('confirm_note_replace', { msg: e.message }))) return;
             await send(true);
           }
         }
         editingNoteName = null;
-        showToast(isEditing ? 'Заметка обновлена' : 'Заметка сохранена', 'ok');
+        showToast(t(isEditing ? 'toast_note_updated' : 'toast_note_saved'), 'ok');
         await openDrawer('notes', true);
       } catch (e) {
         showToast(e.message, 'error');
@@ -4559,10 +5190,10 @@
 
     async function deleteNote(idx) {
       const n = notesCache[idx];
-      if (!n || !confirm(`Удалить заметку «${n.filename}»?`)) return;
+      if (!n || !confirm(t('confirm_note_del', { name: n.filename }))) return;
       try {
         await apiRequest(`/api/notes/${encodeURIComponent(n.filename)}`, { method: 'DELETE' });
-        showToast('Заметка удалена', 'ok');
+        showToast(t('toast_note_deleted'), 'ok');
         await openDrawer('notes', true);
       } catch (e) {
         showToast(e.message, 'error');
@@ -4576,30 +5207,30 @@
           <div class="grow">
             <div class="row" style="gap:6px; flex-wrap:wrap;">
               <span class="small muted">${escapeHtml(r.due_at || '')}</span>
-              ${r.repeat_label ? `<span class="badge">${escapeHtml(r.repeat_label)}</span>` : ''}
+              ${r.repeat_label ? `<span class="badge">${escapeHtml(trRepeat(r.repeat_label))}</span>` : ''}
             </div>
             <div class="note-text" style="margin:0;">${escapeHtml(r.text || '')}</div>
           </div>
-          <button class="btn quiet danger sm" onclick="deleteReminderByIdx(${i})">Удалить</button>
-        </article>`).join('') || '<p class="muted">Активных напоминаний нет.</p>';
+          <button class="btn quiet danger sm" onclick="deleteReminderByIdx(${i})">${escapeHtml(t('delete_btn'))}</button>
+        </article>`).join('') || `<p class="muted">${escapeHtml(t('reminders_empty'))}</p>`;
 
       body.innerHTML = `
         <div class="panel stack">
-          <div class="field"><label for="rem-text-inp">О чём напомнить</label><input id="rem-text-inp" type="text" /></div>
+          <div class="field"><label for="rem-text-inp">${escapeHtml(t('rem_text_lbl'))}</label><input id="rem-text-inp" type="text" /></div>
           <div class="form-grid">
-            <div class="field"><label for="rem-min-inp">Через сколько минут</label><input id="rem-min-inp" type="number" min="1" /></div>
-            <div class="field"><label for="rem-time-inp">или во сколько</label><input id="rem-time-inp" type="text" placeholder="18:30" /></div>
+            <div class="field"><label for="rem-min-inp">${escapeHtml(t('rem_min_lbl'))}</label><input id="rem-min-inp" type="number" min="1" /></div>
+            <div class="field"><label for="rem-time-inp">${escapeHtml(t('rem_time_lbl'))}</label><input id="rem-time-inp" type="text" placeholder="18:30" /></div>
             <div class="field full">
-              <label for="rem-repeat-inp">Повтор</label>
+              <label for="rem-repeat-inp">${escapeHtml(t('rem_repeat_lbl'))}</label>
               <select id="rem-repeat-inp">
-                <option value="">Один раз</option>
-                <option value="daily">Каждый день</option>
-                <option value="weekdays">По будням</option>
-                <option value="weekly">Каждую неделю</option>
+                <option value="">${escapeHtml(t('rep_once'))}</option>
+                <option value="daily">${escapeHtml(t('rep_daily'))}</option>
+                <option value="weekdays">${escapeHtml(t('rep_weekdays'))}</option>
+                <option value="weekly">${escapeHtml(t('rep_weekly'))}</option>
               </select>
             </div>
           </div>
-          <button class="btn primary" onclick="addReminder()">Добавить напоминание</button>
+          <button class="btn primary" onclick="addReminder()">${escapeHtml(t('rem_add_btn'))}</button>
         </div>
         ${listHtml}
       `;
@@ -4610,14 +5241,14 @@
       const minutes = Number(document.getElementById('rem-min-inp').value || 0);
       const time_hhmm = document.getElementById('rem-time-inp').value.trim();
       const repeat = document.getElementById('rem-repeat-inp')?.value || '';
-      if (!text) return showToast('Введи текст напоминания', 'error');
-      if (!minutes && !time_hhmm) return showToast('Укажи минуты или время ЧЧ:ММ', 'error');
+      if (!text) return showToast(t('toast_rem_text'), 'error');
+      if (!minutes && !time_hhmm) return showToast(t('toast_rem_when'), 'error');
       try {
         await apiRequest('/api/reminders', {
           method: 'POST',
           body: JSON.stringify({ text, minutes, time_hhmm, repeat }),
         });
-        showToast('Напоминание добавлено', 'ok');
+        showToast(t('toast_rem_added'), 'ok');
         await openDrawer('reminders', true);
       } catch (e) {
         showToast(e.message, 'error');
@@ -4639,36 +5270,36 @@
                 <strong class="clip" style="display:block;">${escapeHtml(name)}</strong>
                 <div class="small muted clip" title="${escapeHtml(path)}">${escapeHtml(path)}</div>
               </div>
-              <button class="btn quiet danger sm square" title="Удалить программу" aria-label="Удалить программу" onclick="removeProfileAppByIdx(${apps.indexOf(apps.find(([n]) => n === name))})">×</button>
+              <button class="btn quiet danger sm square" title="${escapeHtml(t('prof_app_del'))}" aria-label="${escapeHtml(t('prof_app_del'))}" onclick="removeProfileAppByIdx(${apps.indexOf(apps.find(([n]) => n === name))})">×</button>
             </div>`).join('')
-        : '<p class="small muted">Своих программ пока нет.</p>';
+        : `<p class="small muted">${escapeHtml(t('prof_apps_empty'))}</p>`;
 
       body.innerHTML = `
         <div class="panel stack">
-          <div class="field"><label for="prof-printer">3D-принтер</label><input id="prof-printer" type="text" value="${escapeHtml(p.printer || '')}" /></div>
+          <div class="field"><label for="prof-printer">${escapeHtml(t('prof_printer'))}</label><input id="prof-printer" type="text" value="${escapeHtml(p.printer || '')}" /></div>
           <div class="form-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr));">
-            <div class="field"><label for="prof-bed-x">Стол X, мм</label><input id="prof-bed-x" type="number" min="50" max="1000" value="${Number(p.bed_x || 256)}" /></div>
-            <div class="field"><label for="prof-bed-y">Стол Y, мм</label><input id="prof-bed-y" type="number" min="50" max="1000" value="${Number(p.bed_y || 256)}" /></div>
-            <div class="field"><label for="prof-bed-z">Стол Z, мм</label><input id="prof-bed-z" type="number" min="50" max="1000" value="${Number(p.bed_z || 256)}" /></div>
+            <div class="field"><label for="prof-bed-x">${escapeHtml(t('prof_bed_x'))}</label><input id="prof-bed-x" type="number" min="50" max="1000" value="${Number(p.bed_x || 256)}" /></div>
+            <div class="field"><label for="prof-bed-y">${escapeHtml(t('prof_bed_y'))}</label><input id="prof-bed-y" type="number" min="50" max="1000" value="${Number(p.bed_y || 256)}" /></div>
+            <div class="field"><label for="prof-bed-z">${escapeHtml(t('prof_bed_z'))}</label><input id="prof-bed-z" type="number" min="50" max="1000" value="${Number(p.bed_z || 256)}" /></div>
           </div>
           <div class="form-grid">
-            <div class="field"><label for="prof-filament">Пластик</label><input id="prof-filament" type="text" value="${escapeHtml(p.filament || '')}" /></div>
-            <div class="field"><label for="prof-nozzle">Сопло, мм</label><input id="prof-nozzle" type="number" step="0.1" min="0.1" max="2" value="${Number(p.nozzle || 0.4)}" /></div>
+            <div class="field"><label for="prof-filament">${escapeHtml(t('prof_filament'))}</label><input id="prof-filament" type="text" value="${escapeHtml(p.filament || '')}" /></div>
+            <div class="field"><label for="prof-nozzle">${escapeHtml(t('prof_nozzle'))}</label><input id="prof-nozzle" type="number" step="0.1" min="0.1" max="2" value="${Number(p.nozzle || 0.4)}" /></div>
           </div>
           <div class="form-grid">
-            <div class="field"><label for="prof-city">Город (погода)</label><input id="prof-city" type="text" value="${escapeHtml(p.city || '')}" /></div>
-            <div class="field"><label for="prof-kaspi-city">Город Kaspi</label><select id="prof-kaspi-city">${cityOptions}</select></div>
+            <div class="field"><label for="prof-city">${escapeHtml(t('prof_city'))}</label><input id="prof-city" type="text" value="${escapeHtml(p.city || '')}" /></div>
+            <div class="field"><label for="prof-kaspi-city">${escapeHtml(t('prof_kaspi_city'))}</label><select id="prof-kaspi-city">${cityOptions}</select></div>
           </div>
-          <div class="field"><label for="prof-controllers">Контроллеры</label><input id="prof-controllers" type="text" value="${escapeHtml(p.controllers || '')}" /></div>
-          <div class="field"><label for="prof-notes">Заметки о себе / мастерской</label><textarea id="prof-notes" rows="2">${escapeHtml(p.notes || '')}</textarea></div>
-          <button class="btn primary" onclick="saveProfileForm()">Сохранить профиль</button>
+          <div class="field"><label for="prof-controllers">${escapeHtml(t('prof_controllers'))}</label><input id="prof-controllers" type="text" value="${escapeHtml(p.controllers || '')}" /></div>
+          <div class="field"><label for="prof-notes">${escapeHtml(t('prof_notes'))}</label><textarea id="prof-notes" rows="2">${escapeHtml(p.notes || '')}</textarea></div>
+          <button class="btn primary" onclick="saveProfileForm()">${escapeHtml(t('prof_save'))}</button>
         </div>
         <div class="panel stack">
-          <h3>Свои программы</h3>
+          <h3>${escapeHtml(t('prof_apps_title'))}</h3>
           <div id="prof-apps-list">${appsHtml}</div>
-          <div class="field"><label for="prof-app-name">Название</label><input id="prof-app-name" type="text" placeholder="kicad" /></div>
-          <div class="field"><label for="prof-app-path">Путь к .exe</label><input id="prof-app-path" type="text" placeholder="C:\\Program Files\\..." /></div>
-          <button class="btn" onclick="addProfileApp()">Добавить программу</button>
+          <div class="field"><label for="prof-app-name">${escapeHtml(t('prof_app_name'))}</label><input id="prof-app-name" type="text" placeholder="kicad" /></div>
+          <div class="field"><label for="prof-app-path">${escapeHtml(t('prof_app_path'))}</label><input id="prof-app-path" type="text" placeholder="C:\\Program Files\\..." /></div>
+          <button class="btn" onclick="addProfileApp()">${escapeHtml(t('prof_app_add'))}</button>
         </div>
       `;
     }
@@ -4689,7 +5320,7 @@
       try {
         const res = await apiRequest('/api/profile', { method: 'POST', body: JSON.stringify(payload) });
         profileCache = res.profile || payload;
-        showToast('Профиль сохранён', 'ok');
+        showToast(t('toast_prof_saved'), 'ok');
       } catch (e) {
         showToast(e.message, 'error');
       }
@@ -4698,12 +5329,12 @@
     async function addProfileApp() {
       const name = document.getElementById('prof-app-name').value.trim();
       const exePath = document.getElementById('prof-app-path').value.trim();
-      if (!name || !exePath) return showToast('Укажи название и путь к файлу', 'error');
+      if (!name || !exePath) return showToast(t('toast_app_req'), 'error');
       const apps = { ...(profileCache?.custom_apps || {}), [name]: exePath };
       try {
         const res = await apiRequest('/api/profile', { method: 'POST', body: JSON.stringify({ custom_apps: apps }) });
         profileCache = res.profile;
-        showToast('Программа добавлена в профиль', 'ok');
+        showToast(t('toast_app_added'), 'ok');
         renderProfileDrawer();
       } catch (e) {
         showToast(e.message, 'error');
@@ -4730,7 +5361,7 @@
       if (!r || !r.id) return;
       try {
         await apiRequest(`/api/reminders/${encodeURIComponent(r.id)}`, { method: 'DELETE' });
-        showToast('Напоминание удалено', 'ok');
+        showToast(t('toast_rem_deleted'), 'ok');
         await openDrawer('reminders', true);
       } catch (e) {
         showToast(e.message, 'error');
@@ -4749,15 +5380,15 @@
     function paletteCommands() {
       const go = (name) => () => switchScreen(name);
       return [
-        ['Главная', 'Раздел', go('overview')], ['Чат', 'Раздел', go('chat')], ['Проекты', 'Раздел', go('projects')],
-        ['3D-модели', 'Раздел', go('cad')], ['Цены на детали', 'Раздел', go('prices')], ['Инвентарь', 'Раздел', go('inventory')],
-        ['Заметки', 'Панель', () => openDrawer('notes', true)], ['Напоминания', 'Панель', () => openDrawer('reminders', true)],
-        ['Компьютер', 'Панель', () => openDrawer('status', true)],
-        ['Профиль', 'Панель', () => openDrawer('profile', true)],
-        ['Новый проект', 'Действие', () => { switchScreen('projects'); toggleNewProject(true); }],
-        ...projectsCache.map((p) => [p.name || p.slug, 'Проект', () => { selectedProjectSlug = p.slug; renderProjectSelect(); switchScreen('projects'); }]),
-        ...modelsCache.map((m) => [m.filename, 'Модель', () => showModel(m)]),
-        ...inventoryCache.map((it) => [it.name || '', `${Number(it.quantity || 0)} шт.${it.location ? `, ${it.location}` : ''}`, () => {
+        [t('nav_overview'), t('pal_section'), go('overview')], [t('nav_chat'), t('pal_section'), go('chat')], [t('nav_projects'), t('pal_section'), go('projects')],
+        [t('nav_cad'), t('pal_section'), go('cad')], [t('nav_prices'), t('pal_section'), go('prices')], [t('nav_inventory'), t('pal_section'), go('inventory')],
+        [t('nav_notes'), t('pal_panel'), () => openDrawer('notes', true)], [t('nav_reminders'), t('pal_panel'), () => openDrawer('reminders', true)],
+        [t('nav_status'), t('pal_panel'), () => openDrawer('status', true)],
+        [t('nav_profile'), t('pal_panel'), () => openDrawer('profile', true)],
+        [t('new_project'), t('pal_action'), () => { switchScreen('projects'); toggleNewProject(true); }],
+        ...projectsCache.map((p) => [p.name || p.slug, t('pal_project'), () => { selectedProjectSlug = p.slug; renderProjectSelect(); switchScreen('projects'); }]),
+        ...modelsCache.map((m) => [m.filename, t('pal_model'), () => showModel(m)]),
+        ...inventoryCache.map((it) => [it.name || '', `${Number(it.quantity || 0)} ${t('pcs_short')}${it.location ? `, ${it.location}` : ''}`, () => {
           switchScreen('inventory');
           document.getElementById('inv-search').value = it.name || '';
           renderInventory();
@@ -4769,7 +5400,7 @@
       const q = paletteInput.value.trim();
       const low = q.toLowerCase();
       paletteItems = paletteCommands().filter(([title]) => title.toLowerCase().includes(low)).slice(0, 40);
-      if (q) paletteItems.push([`Спросить Nova: ${q}`, 'Enter', () => askFromPalette(q)]);
+      if (q) paletteItems.push([t('pal_ask', { q }), 'Enter', () => askFromPalette(q)]);
       paletteAt = 0;
       paletteList.replaceChildren(...paletteItems.map(([title, kind, run], i) => {
         const row = document.createElement('div');
@@ -4803,7 +5434,7 @@
     function askFromPalette(text) {
       switchScreen('chat');
       chatInput.value = text;
-      if (isBusy) showToast('Nova ещё отвечает. Вопрос ждёт в поле ввода');
+      if (isBusy) showToast(t('toast_queued_chat'));
       else sendText('chat');
     }
 
@@ -4875,7 +5506,7 @@
     bindFileDrop(document.querySelector('#screen-cad .viewer-pane'), (file) => uploadModelFile(file));
     bindFileDrop(document.getElementById('screen-chat'), async (file) => {
       if (await attachChatFile(file)) {
-        showToast(`Файл прикреплён: ${file.name}`, 'ok');
+        showToast(t('toast_attached', { name: file.name }), 'ok');
         chatInput.focus();
       }
     });
@@ -4884,10 +5515,21 @@
         uploadModelFile(file, selectedProjectSlug || '_general');
       } else if (await attachChatFile(file)) {
         switchScreen('chat');
-        showToast(`Файл прикреплён: ${file.name}`, 'ok');
+        showToast(t('toast_attached', { name: file.name }), 'ok');
         chatInput.focus();
       }
     });
+    applyStaticI18n();
+    syncTtsUi(document.getElementById('ttsToggle')?.checked ?? true);
+    document.querySelectorAll('.swatch').forEach((b) => {
+      const ruName = b.dataset.name || '';
+      const disp = currentLang === 'en' ? (FILAMENT_NAMES_EN[ruName] || ruName) : ruName;
+      b.title = t('swatch_title', { name: disp });
+      b.setAttribute('aria-label', b.title);
+    });
+    document.getElementById('viewer-status').textContent = t('model_none');
+    document.getElementById('viewer-hint').textContent = t('viewer_hint_idle');
+    document.getElementById('coreLastReply').textContent = t('idle_reply_hint');
     initMap();
     loadMindMapData();
     pollState();

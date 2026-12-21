@@ -578,3 +578,99 @@ def test_voice_settings_wake_status_and_early_stop(nova):
     n.page.click("#coreOrb")
     n.wait_calls("POST", "/api/voice/stop")
     assert n.page.evaluate("window.__x || 0") == 0
+
+
+
+def test_language_switch_ru_en_and_layout(nova):
+    n = nova()
+    # Default language is Russian
+    assert n.page.get_attribute("html", "lang") == "ru"
+    assert n.page.get_attribute('#langSwitch [data-lang="ru"]', "aria-pressed") == "true"
+    assert "Главная" in n.page.inner_text("aside")
+
+    # Switch to English and verify persistence across reload
+    n.page.click('#langSwitch [data-lang="en"]')
+    assert n.page.get_attribute("html", "lang") == "en"
+    assert n.page.evaluate("localStorage.getItem('nova_lang')") == "en"
+    assert n.page.get_attribute('#langSwitch [data-lang="en"]', "aria-pressed") == "true"
+    assert "Home" in n.page.inner_text("aside")
+    assert "3D Models" in n.page.inner_text("aside")
+    assert "Part Prices" in n.page.inner_text("aside")
+
+    n.page.reload()
+    n.page.wait_for_selector("#screen-overview.active")
+    assert n.page.get_attribute("html", "lang") == "en"
+    assert n.page.inner_text('[data-screen="overview"]').strip() == "Home"
+
+    # Check EN labels across screens, voice popover, profile drawer, and palette
+    n.page.click("#settingsBtn")
+    n.page.wait_for_selector("#wakeToggle")
+    pop_text = n.page.inner_text("#settingsPopover")
+    assert "Speak replies" in pop_text and "Wake-word activation" in pop_text
+    n.page.keyboard.press("Escape")
+
+    n.page.click('[data-drawer="profile"]')
+    n.page.wait_for_selector("#prof-printer")
+    assert "Save profile" in n.page.inner_text("#side-drawer")
+    n.page.click("#side-drawer button:text-is('Close')")
+
+    n.page.evaluate("openPalette()")
+    n.page.wait_for_selector("#palette[open]")
+    assert "Section" in n.page.inner_text("#paletteList")
+    n.page.keyboard.press("Escape")
+
+    n.page.evaluate("switchScreen('projects')")
+    n.page.wait_for_selector("#estimateKaspiBtn")
+    proj_text = n.page.inner_text("#project-detail")
+    assert "Phases" in proj_text and "Parts" in proj_text and "Pinout" in proj_text
+
+    n.page.evaluate("switchScreen('inventory')")
+    n.page.wait_for_selector("#inv-tbody tr")
+    assert "Add part" in n.page.inner_text("#screen-inventory")
+
+    n.open_cad()
+    n.page.wait_for_selector("#cad-inspect-box:not([hidden])")
+    inspect_text = n.page.inner_text("#cad-inspect-box")
+    assert "Print check" in inspect_text and "watertight" in inspect_text
+
+    n.page.evaluate("switchScreen('prices')")
+    assert "Search Kaspi" in n.page.inner_text("#screen-prices")
+
+    # Zero horizontal overflow in EN across 400, 900, and 1366 px on all screens
+    for width in (400, 900, 1366):
+        n.page.set_viewport_size({"width": width, "height": 900})
+        for screen in ("overview", "chat", "projects", "cad", "prices", "inventory"):
+            n.page.evaluate(f"switchScreen('{screen}')")
+            n.page.wait_for_timeout(40)
+            overflow = n.page.evaluate(
+                "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+            )
+            assert overflow <= 1, f"EN overflow {overflow}px on {screen} at {width}px"
+
+    # Switch back to Russian
+    n.page.click('#langSwitch [data-lang="ru"]')
+    assert n.page.get_attribute("html", "lang") == "ru"
+    assert n.page.evaluate("localStorage.getItem('nova_lang')") == "ru"
+    assert "Главная" in n.page.inner_text("aside")
+
+    # XSS safety in EN mode
+    nx = nova(xss=True)
+    nx.page.click('#langSwitch [data-lang="en"]')
+    nx.page.click('[data-drawer="profile"]')
+    nx.page.wait_for_selector("#prof-printer")
+    nx.page.click('[data-drawer="reminders"]')
+    nx.page.wait_for_selector("#rem-repeat-inp")
+    nx.page.click('[data-drawer="notes"]')
+    nx.page.wait_for_selector("#note-name-inp")
+    nx.page.click("#side-drawer button:text-is('Close')")
+    nx.page.evaluate("switchScreen('projects')")
+    nx.page.wait_for_selector("#project-detail")
+    nx.page.evaluate("switchScreen('inventory')")
+    nx.page.wait_for_selector("#inv-tbody tr")
+    nx.page.evaluate("switchScreen('prices')")
+    nx.page.fill("#analog-part", "SG90")
+    nx.page.click("#analog-search-btn")
+    nx.page.wait_for_selector(".offer-card")
+    nx.page.evaluate("openPalette()")
+    nx.page.wait_for_selector("#palette[open]")
+    assert nx.page.evaluate("window.__x || 0") == 0
