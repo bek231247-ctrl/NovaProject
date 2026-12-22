@@ -126,6 +126,9 @@ class Nova:
             out = {"reminders": [{"id": "1", "due_at": "1", "text": v("r"), "repeat": "daily", "repeat_label": "Каждый день"}]}
         elif path == "/api/status":
             out = {"status": v("st")}
+        elif path == "/api/models/copy":
+            body = json.loads(req.post_data)
+            out = {"ok": True, "project_slug": body["target_project_slug"], "filename": body["new_name"] + ".stl", "url": "/api/models/file"}
         elif path == "/api/models/generate":
             if not json.loads(req.post_data)["overwrite"]:
                 return route.fulfill(status=409, json={"detail": "Модель уже есть."})
@@ -229,8 +232,7 @@ def test_saved_model_downloads_untouched(nova):
 def test_preview_export_matches_server_shape(nova, srv, shape):
     n = nova()
     n.open_cad()
-    if shape == "enclosure":  # уже выбрана в форме, событие change не придёт
-        n.page.evaluate("onCadParamChange()")
+    n.page.click('[data-cad-mode="builder"]')
     n.page.select_option("#cad-shape", shape)
     with n.page.expect_download() as info:
         n.page.click(DOWNLOAD)
@@ -245,9 +247,47 @@ def test_preview_export_matches_server_shape(nova, srv, shape):
 def test_save_asks_before_replacing(nova):
     n = nova()
     n.open_cad()
+    n.page.click('[data-cad-mode="builder"]')
     n.page.click("text=Сохранить в проект")
     n.page.wait_for_function("activeModel && activeModel.filename === 'b.stl'")
     assert n.dialogs == ["Модель уже есть. Заменить её?"]
+
+
+def test_save_uploaded_model_to_project_copies_file(nova):
+    n = nova()
+    n.open_cad()
+    # Uploaded/non-parametric model opens in Upload mode with real X/Y/Z dimensions
+    assert n.page.get_attribute('[data-cad-mode="upload"]', "aria-pressed") == "true"
+    assert n.page.is_hidden("#cad-panel-builder")
+    assert n.page.is_visible("#cad-panel-upload")
+    n.page.wait_for_function("document.getElementById('cad-dim-x').textContent.includes('60')")
+    assert "60" in n.page.inner_text("#cad-dim-x")
+    assert "60" in n.page.inner_text("#cad-dim-y")
+    assert "25" in n.page.inner_text("#cad-dim-z")
+
+    # Select uploaded model: name and target project should sync, editing name keeps it as uploaded model
+    assert n.page.input_value("#cad-name") == "a"
+    assert n.page.input_value("#cad-project") == "p1"
+    n.page.fill("#cad-name", "my_custom_part")
+    n.page.select_option("#cad-project", "_general")
+    n.page.click("text=Сохранить в проект")
+    n.wait_calls("POST", "/api/models/copy")
+    body = json.loads(next(b for m, p, b in n.log if m == "POST" and p == "/api/models/copy"))
+    assert body == {
+        "source_project_slug": "p1",
+        "source_filename": "a.stl",
+        "target_project_slug": "_general",
+        "new_name": "my_custom_part",
+        "overwrite": False,
+    }
+    assert n.count("POST", "/api/models/generate") == 0
+    assert n.count("POST", "/api/models/part") == 0
+
+    # Switching to Builder tab reveals constructor panel and switches preview
+    n.page.click('[data-cad-mode="builder"]')
+    assert n.page.is_visible("#cad-panel-builder")
+    assert n.page.is_hidden("#cad-panel-upload")
+    assert n.page.evaluate("isParametricPreview") is True
 
 
 @pytest.mark.parametrize("accept", [True, False])
@@ -376,6 +416,7 @@ def test_reply_is_shown_while_it_is_written(nova):
 def test_ready_part_form_previews_and_saves(nova):
     n = nova(xss=True)
     n.page.evaluate("switchScreen('cad')")
+    n.page.click('[data-cad-mode="builder"]')
     n.page.wait_for_selector("#cad-shape option[value='part:gear']", state="attached")
     n.page.select_option("#cad-shape", "part:gear")
     n.page.wait_for_function("document.getElementById('cad-notes').textContent.includes('Не хватает')")
@@ -630,6 +671,9 @@ def test_language_switch_ru_en_and_layout(nova):
 
     n.open_cad()
     n.page.wait_for_selector("#cad-inspect-box:not([hidden])")
+    assert n.page.inner_text('[data-cad-mode="builder"]').strip() == "Builder"
+    assert n.page.inner_text('[data-cad-mode="upload"]').strip() == "Upload"
+    n.page.wait_for_function("document.getElementById('cad-dim-x').textContent.includes('60 mm')")
     inspect_text = n.page.inner_text("#cad-inspect-box")
     assert "Print check" in inspect_text and "watertight" in inspect_text
 

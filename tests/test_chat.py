@@ -88,3 +88,42 @@ def test_history_trimmed_by_whole_turns(srv):
 )
 def test_fallback(srv, text, expected):
     assert srv.fallback_tool_from_text(text) == expected
+
+
+def test_context_tokens_synced_with_marketplace(srv):
+    from pathlib import Path
+
+    assert srv.MODEL_CONTEXT_TOKENS == 8192
+    mp_text = (Path(__file__).resolve().parent.parent / "marketplace_search.py").read_text(encoding="utf-8")
+    assert '"num_ctx": 8192' in mp_text
+
+
+def test_cuda_oom_retries_with_trimmed_history(srv, monkeypatch):
+    calls = []
+
+    def fake_chat(**kwargs):
+        calls.append(kwargs["messages"])
+        if len(calls) == 1:
+            raise RuntimeError("CUDA error: out of memory")
+        return iter([type("Chunk", (), {"message": Message(role="assistant", content="Ок")})()])
+
+    monkeypatch.setattr(srv.ollama_client, "chat", fake_chat)
+    msgs = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "old question"},
+        {"role": "assistant", "content": "old answer"},
+        {"role": "user", "content": "new question"},
+    ]
+    res = srv.call_ollama_chat(msgs, use_tools=False)
+    assert res.message.content == "Ок"
+    assert len(calls) == 2
+    assert len(calls[1]) == 2
+    assert calls[1][0]["content"] == "sys"
+    assert calls[1][1]["content"] == "new question"
+
+
+def test_cuda_oom_shows_friendly_message(srv, chat):
+    srv.app_state["busy"] = True
+    reply, _ = chat("напиши эссе", RuntimeError("model runner has unexpectedly stopped: CUDA error: out of memory"))
+    assert "видеопамяти" in reply and "Новый чат" in reply
+    assert len(srv.ollama_messages) == 1 and srv.app_state["busy"] is False

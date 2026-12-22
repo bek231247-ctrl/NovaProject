@@ -73,3 +73,56 @@ def test_model_upload_delete_and_part_spec(srv, client):
     assert hook["part_spec"]["part"] == "hook"
     assert client.delete("/api/models/file", params={"project_slug": "_general", "filename": "крючок.stl"}).status_code == 200
     assert not (srv.PROJECTS_DIR / "_general" / "models" / "крючок.json").exists()
+
+
+def test_copy_model_to_project(srv, client):
+    import base64
+
+    stl = trimesh.creation.box(extents=[12, 12, 12]).export(file_type="stl")
+    b64 = base64.b64encode(stl).decode("ascii")
+    srv.create_project("Робот")
+
+    up = client.post("/api/models/upload", json={"filename": "custom.stl", "data_b64": b64})
+    assert up.status_code == 200
+
+    # Copy uploaded model into another project with a new name (preserving extension)
+    cp = client.post(
+        "/api/models/copy",
+        json={
+            "source_project_slug": "_general",
+            "source_filename": "custom.stl",
+            "target_project_slug": "робот",
+            "new_name": "robot_body",
+        },
+    )
+    assert cp.status_code == 200
+    assert cp.json()["project_slug"] == "робот"
+    assert cp.json()["filename"] == "robot_body.stl"
+    assert (srv.PROJECTS_DIR / "робот" / "models" / "robot_body.stl").is_file()
+
+    # Conflict protection (409) and overwrite
+    assert client.post(
+        "/api/models/copy",
+        json={
+            "source_project_slug": "_general",
+            "source_filename": "custom.stl",
+            "target_project_slug": "робот",
+            "new_name": "robot_body",
+        },
+    ).status_code == 409
+    assert client.post(
+        "/api/models/copy",
+        json={
+            "source_project_slug": "_general",
+            "source_filename": "custom.stl",
+            "target_project_slug": "робот",
+            "new_name": "robot_body",
+            "overwrite": True,
+        },
+    ).status_code == 200
+
+    # Missing source returns 404
+    assert client.post(
+        "/api/models/copy",
+        json={"source_project_slug": "_general", "source_filename": "missing.stl", "target_project_slug": "робот"},
+    ).status_code == 404

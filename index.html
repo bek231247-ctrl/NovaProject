@@ -346,8 +346,19 @@
     .viewer-foot { position: absolute; z-index: 1; inset: auto 0 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 0 24px 18px 32px; color: var(--text-2); font-size: 14px; pointer-events: none; }
     .viewer-foot .swatches { pointer-events: auto; }
     .cad-side { overflow-y: auto; padding: 24px 24px 32px; background: var(--panel); }
-    .cad-side h1 { margin-bottom: 20px; }
+    .cad-side h1 { margin-bottom: 14px; }
     .cad-side h2 { margin-bottom: 14px; }
+    .cad-mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; margin-bottom: 18px; border-radius: 10px; background: var(--base-deep); border: 1px solid var(--line); }
+    .cad-mode-btn { min-height: 34px; padding: 4px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); font-size: 14px; font-weight: 600; cursor: pointer; }
+    .cad-mode-btn:hover { color: var(--text); }
+    .cad-mode-btn[aria-pressed="true"] { background: var(--raised); color: var(--text); }
+    .cad-panel[hidden] { display: none; }
+    .cad-upload-zone { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: var(--base-deep); border: 1px dashed var(--line); }
+    .cad-upload-hint { margin: 0; font-size: 13px; color: var(--text-2); text-align: center; }
+    .cad-dims-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+    .cad-dim-card { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border-radius: 10px; background: var(--raised); min-width: 0; }
+    .cad-dim-card span { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+    .cad-dim-card strong { font-size: 15px; font-weight: 600; color: var(--text); white-space: nowrap; }
     .cad-side section + section { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); }
     .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
     .section-head h2 { margin: 0; font-size: 18px; }
@@ -358,7 +369,7 @@
     .cad-inspect[hidden] { display: none; }
     .cad-inspect-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; color: var(--text-2); }
     .cad-inspect-grid span { overflow-wrap: anywhere; }
-    .cad-inspect-grid strong { color: var(--text); font-weight: 600; }
+    .cad-inspect-grid strong { color: var(--text); font-weight: 600; white-space: nowrap; }
     .cad-inspect ul { margin: 2px 0 0; padding-left: 18px; color: var(--filament); }
     .pinout-wrap { overflow-x: auto; margin-top: 6px; }
     .pinout-wrap table th:first-child, .pinout-wrap table td:first-child { padding-left: 10px; }
@@ -752,29 +763,49 @@
 
           <div class="cad-side">
             <h1 data-i18n="nav_cad">3D-модели</h1>
+            <div class="cad-mode-switch" id="cadModeSwitch" role="group" data-i18n-aria="cad_mode_aria" aria-label="Режим работы с 3D-моделями">
+              <button type="button" class="cad-mode-btn" data-cad-mode="builder" data-i18n="cad_tab_builder" aria-pressed="true" onclick="setCadMode('builder')">Конструктор</button>
+              <button type="button" class="cad-mode-btn" data-cad-mode="upload" data-i18n="cad_tab_upload" aria-pressed="false" onclick="setCadMode('upload')">Загрузка</button>
+            </div>
             <section>
-              <h2 data-i18n="build_model">Собрать модель</h2>
-              <div class="form-grid">
-                <div class="field full">
-                  <label for="cad-shape" data-i18n="label_shape">Форма</label>
-                  <select id="cad-shape" onchange="onCadParamChange()">
-                    <option value="enclosure" data-i18n="shape_enclosure">Полый корпус</option>
-                    <option value="box" data-i18n="shape_box">Сплошной блок</option>
-                    <option value="cylinder" data-i18n="shape_cylinder">Цилиндр</option>
-                    <option value="tube" data-i18n="shape_tube">Кольцо или труба</option>
-                    <option value="bracket" data-i18n="shape_bracket">Г-образный кронштейн</option>
-                  </select>
+              <div id="cad-panel-builder" class="cad-panel">
+                <h2 data-i18n="build_model">Собрать модель</h2>
+                <div class="form-grid">
+                  <div class="field full">
+                    <label for="cad-shape" data-i18n="label_shape">Форма</label>
+                    <select id="cad-shape" onchange="onCadParamChange()">
+                      <option value="enclosure" data-i18n="shape_enclosure">Полый корпус</option>
+                      <option value="box" data-i18n="shape_box">Сплошной блок</option>
+                      <option value="cylinder" data-i18n="shape_cylinder">Цилиндр</option>
+                      <option value="tube" data-i18n="shape_tube">Кольцо или труба</option>
+                      <option value="bracket" data-i18n="shape_bracket">Г-образный кронштейн</option>
+                    </select>
+                  </div>
+                  <div id="cad-part-fields"></div>
+                  <div class="field"><label for="cad-w" id="cad-w-label">Ширина, мм</label><input id="cad-w" type="number" value="60" min="5" max="500" oninput="onCadParamChange()" /></div>
+                  <div class="field"><label for="cad-d" data-i18n="label_depth_mm">Глубина, мм</label><input id="cad-d" type="number" value="40" min="5" max="500" oninput="onCadParamChange()" /></div>
+                  <div class="field"><label for="cad-h" data-i18n="label_height_mm">Высота, мм</label><input id="cad-h" type="number" value="25" min="3" max="500" oninput="onCadParamChange()" /></div>
+                  <div class="field"><label for="cad-wall" data-i18n="label_wall_mm">Стенка, мм</label><input id="cad-wall" type="number" value="2.5" step="0.5" min="0.8" max="50" oninput="onCadParamChange()" /></div>
                 </div>
-                <div id="cad-part-fields"></div>
-                <div class="field"><label for="cad-w" id="cad-w-label">Ширина, мм</label><input id="cad-w" type="number" value="60" min="5" max="500" oninput="onCadParamChange()" /></div>
-                <div class="field"><label for="cad-d" data-i18n="label_depth_mm">Глубина, мм</label><input id="cad-d" type="number" value="40" min="5" max="500" oninput="onCadParamChange()" /></div>
-                <div class="field"><label for="cad-h" data-i18n="label_height_mm">Высота, мм</label><input id="cad-h" type="number" value="25" min="3" max="500" oninput="onCadParamChange()" /></div>
-                <div class="field"><label for="cad-wall" data-i18n="label_wall_mm">Стенка, мм</label><input id="cad-wall" type="number" value="2.5" step="0.5" min="0.8" max="50" oninput="onCadParamChange()" /></div>
-                <div class="field full"><label for="cad-name" data-i18n="label_filename">Название файла</label><input id="cad-name" type="text" value="esp32_case" oninput="onCadParamChange()" /></div>
+                <ul class="cad-notes" id="cad-notes" role="status" hidden></ul>
+              </div>
+              <div id="cad-panel-upload" class="cad-panel" hidden>
+                <h2 data-i18n="upload_model_title">Загруженная модель</h2>
+                <div class="cad-upload-zone">
+                  <button type="button" class="btn" data-i18n="upload_from_pc" onclick="document.getElementById('cad-upload-input').click()">Загрузить с компьютера (.stl, .obj, .3mf)</button>
+                  <p class="cad-upload-hint" data-i18n="upload_drop_hint">Или перетащи файл прямо на 3D-сцену</p>
+                </div>
+                <div class="cad-dims-grid" id="cad-file-dims">
+                  <div class="cad-dim-card"><span data-i18n="dim_x_label">Ширина (X)</span><strong id="cad-dim-x">—</strong></div>
+                  <div class="cad-dim-card"><span data-i18n="dim_y_label">Глубина (Y)</span><strong id="cad-dim-y">—</strong></div>
+                  <div class="cad-dim-card"><span data-i18n="dim_z_label">Высота (Z)</span><strong id="cad-dim-z">—</strong></div>
+                </div>
+              </div>
+              <div class="form-grid" style="margin-top:14px;">
+                <div class="field full"><label for="cad-name" data-i18n="label_filename">Название файла</label><input id="cad-name" type="text" value="esp32_case" oninput="onCadNameInput()" /></div>
                 <div class="field full"><label for="cad-project" data-i18n="label_save_to">Куда сохранить</label><select id="cad-project"><option value="_general">Общая папка</option></select></div>
                 <div class="field full"><label for="cad-spool-price" data-i18n="label_spool_price">Катушка, ₸/кг</label><input id="cad-spool-price" type="number" min="0" step="100" value="8000" oninput="onSpoolPriceChange()" /></div>
               </div>
-              <ul class="cad-notes" id="cad-notes" role="status" hidden></ul>
               <div class="cad-inspect" id="cad-inspect-box" role="status" hidden></div>
               <div class="cad-actions">
                 <button class="btn primary" data-i18n="save_to_project" onclick="saveCurrentModel()">Сохранить в проект</button>
@@ -1215,6 +1246,7 @@
           ? `Size: ${size.x.toFixed(1)} × ${size.z.toFixed(1)} × ${size.y.toFixed(1)} mm${costText}. Drag to rotate, scroll to zoom`
           : `Габариты: ${size.x.toFixed(1)} × ${size.z.toFixed(1)} × ${size.y.toFixed(1)} мм${costText}. Левая кнопка мыши вращает, колесо приближает`;
       }
+      window.onCadModelDims?.(size.x, size.z, size.y);
       return { box, size };
     }
 
@@ -2001,6 +2033,16 @@
         cad_load_err: 'Не удалось загрузить 3D-модель в сцену',
         cad_3mf_hint: 'В браузере отображаются .stl и .obj, но файл можно открыть в Bambu Studio',
         swatch_title: '{name} пластик',
+        cad_mode_aria: 'Режим работы с 3D-моделями',
+        cad_tab_builder: 'Конструктор',
+        cad_tab_upload: 'Загрузка',
+        upload_model_title: 'Загруженная модель',
+        upload_from_pc: 'Загрузить с компьютера (.stl, .obj, .3mf)',
+        upload_drop_hint: 'Или перетащи файл прямо на 3D-сцену',
+        dim_x_label: 'Ширина (X)',
+        dim_y_label: 'Глубина (Y)',
+        dim_z_label: 'Высота (Z)',
+        toast_upload_first: 'Сначала загрузи файл или выбери модель из списка',
       },
       en: {
         lang_switch: 'Interface language',
@@ -2195,6 +2237,16 @@
         cad_load_err: 'Failed to load 3D model into scene',
         cad_3mf_hint: 'Only .stl and .obj preview in the browser, but you can open this file in Bambu Studio',
         swatch_title: '{name} filament',
+        cad_mode_aria: '3D model mode',
+        cad_tab_builder: 'Builder',
+        cad_tab_upload: 'Upload',
+        upload_model_title: 'Uploaded model',
+        upload_from_pc: 'Upload from computer (.stl, .obj, .3mf)',
+        upload_drop_hint: 'Or drag and drop a file onto the 3D scene',
+        dim_x_label: 'Width (X)',
+        dim_y_label: 'Depth (Y)',
+        dim_z_label: 'Height (Z)',
+        toast_upload_first: 'Upload a file or select a model from the list first',
       },
     };
 
@@ -2364,6 +2416,7 @@
       } else {
         document.getElementById('viewer-status').textContent = t('model_none');
       }
+      renderUploadedDims(lastUploadedDims);
       if (activeScreen === 'projects' && projectsCache.length) {
         const idx = projectsCache.findIndex((p) => p.slug === selectedProjectSlug);
         if (idx >= 0) selectProject(idx);
@@ -4458,6 +4511,54 @@
     let partsCatalog = null;
     let partPreviewTimer = null;
     let partPreviewNo = 0;
+    let cadMode = 'builder';
+    let lastUploadedDims = null;
+
+    function renderUploadedDims(size) {
+      lastUploadedDims = Array.isArray(size) && size.length === 3 ? size.map(Number) : null;
+      const unit = currentLang === 'en' ? 'mm' : 'мм';
+      const ids = ['cad-dim-x', 'cad-dim-y', 'cad-dim-z'];
+      ids.forEach((id, i) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const val = lastUploadedDims?.[i];
+        el.textContent = Number.isFinite(val) ? `${Number(val.toFixed(1))} ${unit}` : '—';
+      });
+    }
+    window.onCadModelDims = (x, y, z) => {
+      if (!isParametricPreview) renderUploadedDims([x, y, z]);
+    };
+
+    function setCadMode(mode, { skipPreview = false } = {}) {
+      cadMode = mode === 'upload' ? 'upload' : 'builder';
+      document.querySelectorAll('#cadModeSwitch .cad-mode-btn').forEach((b) => {
+        b.setAttribute('aria-pressed', String(b.dataset.cadMode === cadMode));
+      });
+      const builderPanel = document.getElementById('cad-panel-builder');
+      const uploadPanel = document.getElementById('cad-panel-upload');
+      if (builderPanel) builderPanel.hidden = cadMode !== 'builder';
+      if (uploadPanel) uploadPanel.hidden = cadMode !== 'upload';
+      if (skipPreview) return;
+      if (cadMode === 'builder') {
+        if (!isParametricPreview && (!activeModel || !activeModel.part_spec)) {
+          onCadParamChange(true);
+        }
+      } else if (isParametricPreview) {
+        const idx = modelsCache.findIndex((m) => !m.part_spec);
+        if (idx >= 0) {
+          selectModel(idx);
+        } else {
+          isParametricPreview = false;
+          activeModel = null;
+          renderUploadedDims(null);
+          hideInspectBox();
+          document.getElementById('viewer-status').textContent = t('model_none');
+          document.getElementById('btn-open-bambu-current').disabled = true;
+          window.nova3D?.clearPreview?.('upload');
+          renderModelsList();
+        }
+      }
+    }
 
     async function loadPartsCatalog() {
       if (partsCatalog) return;
@@ -4605,6 +4706,8 @@
         });
         if (activeModel && activeModel.project_slug === project_slug && activeModel.filename === filename) {
           activeModel = null;
+          renderUploadedDims(null);
+          hideInspectBox();
           document.getElementById('viewer-status').textContent = t('model_none');
           document.getElementById('btn-open-bambu-current').disabled = true;
         }
@@ -4631,7 +4734,13 @@
       }
     }
 
+    function onCadNameInput() {
+      if (cadMode === 'upload' || (!isParametricPreview && activeModel)) return;
+      onCadParamChange();
+    }
+
     function onCadParamChange(forceFit = false) {
+      setCadMode('builder', { skipPreview: true });
       const part = currentPart();
       renderPartFields(part);
       const params = getCadFormParams();
@@ -4678,6 +4787,7 @@
       try {
         const info = await apiRequest(`/api/models/inspect?project_slug=${encodeURIComponent(m.project_slug)}&filename=${encodeURIComponent(m.filename)}`);
         if (activeModel !== m) return;
+        if (Array.isArray(info.size) && info.size.length === 3) renderUploadedDims(info.size);
         const ok = info.watertight && info.fits_bed && !(info.warnings || []).length;
         const spool = getSpoolPrice();
         const estCost = spool > 0 && info.grams_solid > 0 ? Math.round((info.grams_solid / 1000) * spool) : 0;
@@ -4713,6 +4823,8 @@
       if (!m) return;
       activeModel = m;
       isParametricPreview = false;
+      renderUploadedDims(null);
+      setCadMode(m.part_spec ? 'builder' : 'upload', { skipPreview: true });
       document.getElementById('viewer-status').textContent = `${m.filename}, ${projectName(m.project_slug)}`;
       document.getElementById('btn-open-bambu-current').disabled = false;
       if (window.nova3D) {
@@ -4722,6 +4834,10 @@
       }
       renderModelsList();
       inspectSelectedModel(m);
+      const nameInput = document.getElementById('cad-name');
+      if (nameInput) nameInput.value = m.filename.replace(/\.[^.]+$/, '');
+      const projSel = document.getElementById('cad-project');
+      if (projSel && [...projSel.options].some((o) => o.value === m.project_slug)) projSel.value = m.project_slug;
       if (m.part_spec) {
         await loadPartsCatalog();
         if (activeModel !== m) return;
@@ -4739,10 +4855,6 @@
               const val = params[key];
               el.value = typeof val === 'boolean' ? (val ? 'да' : 'нет') : String(val);
             });
-            const nameInput = document.getElementById('cad-name');
-            nameInput.value = m.filename.replace(/\.[^.]+$/, '');
-            const projSel = document.getElementById('cad-project');
-            if ([...projSel.options].some((o) => o.value === m.project_slug)) projSel.value = m.project_slug;
           }
         }
       }
@@ -4768,10 +4880,25 @@
     async function saveCurrentModel() {
       const params = getCadFormParams();
       const part = currentPart();
-      const send = (overwrite) => apiRequest(part ? '/api/models/part' : '/api/models/generate', {
-        method: 'POST',
-        body: JSON.stringify({ ...(part ? partRequest(part) : params), overwrite }),
-      });
+      const isUploadMode = cadMode === 'upload';
+      if (isUploadMode && !activeModel) {
+        return showToast(t('toast_upload_first'), 'error');
+      }
+      const send = (overwrite) => isUploadMode
+        ? apiRequest('/api/models/copy', {
+            method: 'POST',
+            body: JSON.stringify({
+              source_project_slug: activeModel.project_slug,
+              source_filename: activeModel.filename,
+              target_project_slug: params.project_slug,
+              new_name: params.name,
+              overwrite,
+            }),
+          })
+        : apiRequest(part ? '/api/models/part' : '/api/models/generate', {
+            method: 'POST',
+            body: JSON.stringify({ ...(part ? partRequest(part) : params), overwrite }),
+          });
       try {
         let res;
         try {

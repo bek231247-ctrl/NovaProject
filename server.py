@@ -71,7 +71,7 @@ ASSISTANT_NAME = "Nova"
 MODEL_NAME = os.getenv("NOVA_MODEL", "").strip() or "qwen3.5:4b"
 MODEL_KEEP_ALIVE = os.getenv("NOVA_KEEP_ALIVE", "").strip() or "1h"  # сколько модель ждёт в видеопамяти: загрузка занимает ~10 с
 MAX_REPLY_TOKENS = 1500
-MODEL_CONTEXT_TOKENS = 12288  # столько же в marketplace_search.py, иначе модель перезагружается
+MODEL_CONTEXT_TOKENS = 8192  # столько же в marketplace_search.py, иначе модель перезагружается
 OLLAMA_TIMEOUT_SECONDS = 300    # с запасом на холодную загрузку модели
 MAX_TOOL_ROUNDS = 5             # сколько раз подряд модель может вызвать инструменты
 MAX_HISTORY_CHARS = 10000       # сколько прошлой беседы помнит модель (видимый чат не режется)
@@ -3505,8 +3505,12 @@ def _chat_request(messages: List[Any], use_tools: bool, **options: Any) -> Dict[
     return request
 
 
-def call_ollama_chat(messages: List[Any], use_tools: bool = True) -> Any:
-    """Спрашивает модель и по ходу показывает текст на экране (app_state["draft"])."""
+def _is_cuda_oom(err: Exception) -> bool:
+    low = str(err).lower()
+    return "out of memory" in low or "model runner has unexpectedly stopped" in low
+
+
+def _stream_ollama_chat(messages: List[Any], use_tools: bool) -> Any:
     text, tool_calls, last = "", [], None
     stream = ollama_client.chat(**_chat_request(messages, use_tools), stream=True)
     try:
@@ -3526,6 +3530,21 @@ def call_ollama_chat(messages: List[Any], use_tools: bool = True) -> Any:
         raise RuntimeError("модель не ответила")
     last.message = ollama.Message(role="assistant", content=text, tool_calls=tool_calls or None)
     return last
+
+
+def call_ollama_chat(messages: List[Any], use_tools: bool = True) -> Any:
+    """Спрашивает модель и по ходу показывает текст на экране (app_state["draft"])."""
+    try:
+        return _stream_ollama_chat(messages, use_tools)
+    except Exception as e:
+        if not _is_cuda_oom(e):
+            raise
+        last_user = next((i for i in range(len(messages) - 1, 0, -1) if messages[i].get("role") == "user"), None)
+        if last_user is None or last_user <= 1:
+            raise
+        with state_lock:
+            app_state["draft"] = ""
+        return _stream_ollama_chat([messages[0], *messages[last_user:]], use_tools)
 
 
 def warm_up_model() -> None:
@@ -3845,7 +3864,13 @@ def process_chat_worker(
         add_chat_message("assistant", f"{partial}\n\n(Остановлено.)" if partial else "Ответ остановлен.")
     except Exception as e:
         del ollama_messages[prev_len:]
-        add_chat_message("assistant", f"Произошла ошибка при обработке запроса: {e}")
+        if _is_cuda_oom(e):
+            add_chat_message(
+                "assistant",
+                "Не хватило видеопамяти (CUDA out of memory). Нажми «Новый чат» или закрой тяжёлые 3D-программы и попробуй ещё раз.",
+            )
+        else:
+            add_chat_message("assistant", f"Произошла ошибка при обработке запроса: {e}")
     finally:
         voice_interaction_active = False
         with state_lock:
@@ -3996,6 +4021,14 @@ class ModelUploadRequest(BaseModel):
     filename: str
     data_b64: str
     project_slug: str = "_general"
+    overwrite: bool = False
+
+
+class ModelCopyRequest(BaseModel):
+    source_project_slug: str = "_general"
+    source_filename: str
+    target_project_slug: str = "_general"
+    new_name: str = ""
     overwrite: bool = False
 
 
@@ -4815,6 +4848,44 @@ def api_upload_model(req: ModelUploadRequest) -> Dict[str, Any]:
         raise
     out_path.with_suffix(".json").unlink(missing_ok=True)
     return _model_info(slug, out_path)
+
+
+@app.post("/api/models/copy")
+def api_copy_model(req: ModelCopyRequest) -> Dict[str, Any]:
+    src = _resolve_model_file(req.source_project_slug, req.source_filename)
+    if not src:
+        raise HTTPException(status_code=404, detail="Исходная 3D-модель не найдена.")
+    ext = src.suffix.lower()
+    if ext not in ALLOWED_MODEL_EXTS:
+        raise HTTPException(status_code=400, detail="Можно сохранять только файлы .stl, .obj и .3mf.")
+    raw_stem = Path(req.new_name.strip()).stem if (req.new_name or "").strip() else src.stem
+    stem = re.sub(r"[^a-zA-Z0-9а-яА-ЯёЁ_-]+", "_", raw_stem).strip("_")[:60] or src.stem
+    if stem.upper() in WINDOWS_RESERVED_NAMES:
+        stem = f"{stem}_model"
+    target_slug = _writable_slug(req.target_project_slug)
+    out_path = _get_models_dir(target_slug, create=True) / f"{stem}{ext}"
+    if out_path.resolve() == src.resolve():
+        return _model_info(target_slug, out_path)
+    if out_path.exists() and not req.overwrite:
+        raise HTTPException(status_code=409, detail=f"Модель «{out_path.name}» уже есть в папке {target_slug}.")
+    fd, tmp_name = tempfile.mkstemp(dir=str(out_path.parent), prefix=f".{out_path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as dst, open(src, "rb") as src_f:
+            shutil.copyfileobj(src_f, dst)
+        os.replace(tmp_name, out_path)
+    except BaseException:
+        try:
+            os.remove(tmp_name)
+        except OSError:
+            pass
+        raise
+    src_meta = src.with_suffix(".json")
+    dst_meta = out_path.with_suffix(".json")
+    if src_meta.is_file():
+        shutil.copy2(src_meta, dst_meta)
+    else:
+        dst_meta.unlink(missing_ok=True)
+    return _model_info(target_slug, out_path)
 
 
 @app.post("/api/models/generate")
